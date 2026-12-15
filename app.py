@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -141,23 +142,29 @@ BIST_SYMBOLS = [
     for sym, name, sector in _RAW_BIST100
 ]
 
-_CACHE: Dict[str, Any] = {"ts": 0.0, "payload": None}
-_TV_AUTH_DONE = False
-_TV_AUTH_ACTIVE = False
-_TV_AUTH_ERROR = ""
+BASE_CACHE_TTL = 900  # 15 dk geçmiş mum önbelleği
+_BASE_CACHE: Dict[str, Any] = {"ts": 0.0, "stocks": [], "errors": []}
+_BASE_LOCK = threading.Lock()
+
+# Arka planda tek WebSocket üzerinden canlı TradingView fiyat akışı
+_TV_LOCK = threading.Lock()
+_TV_QUOTES: Dict[str, Dict[str, Any]] = {}
+_TV_STATE: Dict[str, Any] = {
+    "started": False,
+    "authActive": False,
+    "connected": False,
+    "error": "",
+    "lastQuoteAt": 0.0,
+}
 
 app = FastAPI(title="BIST Spot — Kişisel Tarama", docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
-def init_tradingview_auth() -> Tuple[bool, str]:
-    global _TV_AUTH_DONE, _TV_AUTH_ACTIVE, _TV_AUTH_ERROR
-    if _TV_AUTH_DONE:
-        return _TV_AUTH_ACTIVE, _TV_AUTH_ERROR
-    _TV_AUTH_DONE = True
+def _tv_stream_worker() -> None:
     if bp is None:
-        _TV_AUTH_ERROR = "borsapy yüklü değil"
-        return False, _TV_AUTH_ERROR
+        _TV_STATE["error"] = "borsapy yüklü değil"
+        return
 
     tv_session = os.getenv("TV_SESSION", "").strip()
     tv_sign = os.getenv("TV_SESSION_SIGN", "").strip()
@@ -167,15 +174,61 @@ def init_tradingview_auth() -> Tuple[bool, str]:
     try:
         if tv_session and tv_sign:
             bp.set_tradingview_auth(session=tv_session, session_sign=tv_sign)
-            _TV_AUTH_ACTIVE = True
+            _TV_STATE["authActive"] = True
         elif tv_user and tv_pass:
             bp.set_tradingview_auth(username=tv_user, password=tv_pass)
-            _TV_AUTH_ACTIVE = True
+            _TV_STATE["authActive"] = True
     except Exception as exc:
-        _TV_AUTH_ACTIVE = False
-        _TV_AUTH_ERROR = str(exc)
+        _TV_STATE["authActive"] = False
+        _TV_STATE["error"] = f"Giriş hatası: {exc}"
 
-    return _TV_AUTH_ACTIVE, _TV_AUTH_ERROR
+    try:
+        stream = bp.TradingViewStream()
+        stream.connect()
+        _TV_STATE["connected"] = True
+
+        def on_quote(symbol: str, quote: Dict[str, Any]) -> None:
+            sym = str(symbol).replace("BIST:", "").strip().upper()
+            if not sym or not isinstance(quote, dict):
+                return
+            last = quote.get("last")
+            if last is None:
+                return
+            with _TV_LOCK:
+                _TV_QUOTES[sym] = {
+                    "last": float(last),
+                    "change_percent": float(quote["change_percent"]) if quote.get("change_percent") is not None else None,
+                    "volume": float(quote["volume"]) if quote.get("volume") is not None else None,
+                }
+                _TV_STATE["lastQuoteAt"] = time.time()
+
+        stream.on_any_quote(on_quote)
+        for m in BIST_SYMBOLS:
+            try:
+                stream.subscribe(m["symbol"])
+            except Exception:
+                pass
+            time.sleep(0.05)
+
+        while True:
+            time.sleep(30)
+    except Exception as exc:
+        _TV_STATE["connected"] = False
+        if not _TV_STATE["error"]:
+            _TV_STATE["error"] = f"Akış hatası: {exc}"
+
+
+def ensure_tv_stream_started() -> None:
+    if _TV_STATE["started"]:
+        return
+    _TV_STATE["started"] = True
+    t = threading.Thread(target=_tv_stream_worker, daemon=True)
+    t.start()
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    ensure_tv_stream_started()
 
 
 def check_pin(x_app_pin: Optional[str]) -> None:
@@ -211,23 +264,6 @@ def normalize_df(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = [c[0] for c in df.columns]
-    # Sütun adlarını standartlaştır (open -> Open vb.)
-    rename_map = {}
-    for col in df.columns:
-        low = str(col).strip().lower()
-        if low == "open":
-            rename_map[col] = "Open"
-        elif low == "high":
-            rename_map[col] = "High"
-        elif low == "low":
-            rename_map[col] = "Low"
-        elif low == "close":
-            rename_map[col] = "Close"
-        elif low == "volume":
-            rename_map[col] = "Volume"
-    if rename_map:
-        df = df.rename(columns=rename_map)
-
     needed = ["Open", "High", "Low", "Close", "Volume"]
     if not all(col in df.columns for col in needed):
         return pd.DataFrame()
@@ -249,21 +285,18 @@ def analyze_symbol(meta: Dict[str, Any], df: pd.DataFrame) -> Optional[Dict[str,
     prev_close = float(prev["Close"])
     change_pct = ((price - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
 
-    # Önceki 20 işlem günü direnç ve hacim ortalaması
     prev20 = df.iloc[-21:-1] if len(df) >= 21 else df.iloc[:-1]
     resistance = float(prev20["High"].max())
     avg_vol20 = float(prev20["Volume"].mean()) if len(prev20) > 0 else 0.0
     last_vol = float(last["Volume"])
     rel_vol = (last_vol / avg_vol20) if avg_vol20 > 0 else 1.0
 
-    # Teknik stop: son 10 günün en düşüğü (fiyattan yüksekse %5 altı)
     recent10 = df.iloc[-10:]
     stop = float(recent10["Low"].min())
     if stop >= price:
         stop = price * 0.95
     stop_pct = ((stop - price) / price * 100.0) if price > 0 else 0.0
 
-    # POC yaklaşımı: son 60 günde en yüksek hacimli barın tipik fiyatı
     recent60 = df.iloc[-60:]
     max_vol_row = recent60.loc[recent60["Volume"].idxmax()]
     poc = float((max_vol_row["High"] + max_vol_row["Low"] + max_vol_row["Close"]) / 3.0)
@@ -321,40 +354,15 @@ def analyze_symbol(meta: Dict[str, Any], df: pd.DataFrame) -> Optional[Dict[str,
     }
 
 
-def _fetch_via_borsapy(metas: List[Dict[str, Any]], errors: List[str]) -> Dict[str, pd.DataFrame]:
-    out: Dict[str, pd.DataFrame] = {}
-    if bp is None:
-        return out
-    batch_size = 25
-    for start in range(0, len(metas), batch_size):
-        chunk = metas[start : start + batch_size]
-        syms = [m["symbol"] for m in chunk]
-        try:
-            raw = bp.download(syms, period="6mo", group_by="ticker")
-            if raw is None or raw.empty:
-                continue
-            if isinstance(raw.columns, pd.MultiIndex):
-                lvl0 = set(raw.columns.get_level_values(0))
-                for sym in syms:
-                    if sym in lvl0:
-                        sub = raw[sym]
-                        if sub is not None and not sub.empty:
-                            out[sym] = sub
-            elif len(syms) == 1:
-                out[syms[0]] = raw
-        except Exception as exc:
-            errors.append(f"TradingView grup {start // batch_size + 1}: {exc}")
-    return out
-
-
-def _fetch_via_yfinance(metas: List[Dict[str, Any]], errors: List[str]) -> Dict[str, pd.DataFrame]:
-    out: Dict[str, pd.DataFrame] = {}
-    if not metas:
-        return out
+def fetch_base_history() -> Tuple[List[Dict[str, Any]], List[str]]:
+    results: List[Dict[str, Any]] = []
+    errors: List[str] = []
     batch_size = 50
-    for start in range(0, len(metas), batch_size):
-        chunk = metas[start : start + batch_size]
+
+    for start in range(0, len(BIST_SYMBOLS), batch_size):
+        chunk = BIST_SYMBOLS[start : start + batch_size]
         tickers = [m["ticker"] for m in chunk]
+        raw = None
         try:
             raw = yf.download(
                 tickers=tickers,
@@ -365,59 +373,81 @@ def _fetch_via_yfinance(metas: List[Dict[str, Any]], errors: List[str]) -> Dict[
                 threads=True,
                 progress=False,
             )
-            if raw is None or raw.empty:
-                continue
-            if isinstance(raw.columns, pd.MultiIndex):
-                lvl0 = set(raw.columns.get_level_values(0))
-                for m in chunk:
-                    if m["ticker"] in lvl0:
-                        sub = raw[m["ticker"]]
-                        if sub is not None and not sub.empty:
-                            out[m["symbol"]] = sub
-            elif len(chunk) == 1:
-                out[chunk[0]["symbol"]] = raw
         except Exception as exc:
-            errors.append(f"Yahoo yedek grup {start // batch_size + 1}: {exc}")
-    return out
+            errors.append(f"Grup {start // batch_size + 1}: {exc}")
+
+        for meta in chunk:
+            t = meta["ticker"]
+            sub_df = None
+            try:
+                if raw is not None and not raw.empty:
+                    if isinstance(raw.columns, pd.MultiIndex) and t in raw.columns.get_level_values(0):
+                        sub_df = raw[t]
+                    elif len(tickers) == 1:
+                        sub_df = raw
+                item = analyze_symbol(meta, sub_df) if sub_df is not None else None
+                if item:
+                    results.append(item)
+            except Exception as exc:
+                errors.append(f"{meta['symbol']}: {exc}")
+
+    return results, errors
 
 
-def fetch_bist_data() -> Dict[str, Any]:
-    tv_active, tv_err = init_tradingview_auth()
-    errors: List[str] = []
-    if tv_err:
-        errors.append(f"TV Oturum: {tv_err}")
+def build_payload(force: int = 0) -> Dict[str, Any]:
+    ensure_tv_stream_started()
 
-    # 1) Önce TradingView (borsapy) dene
-    frames = _fetch_via_borsapy(BIST_SYMBOLS, errors)
-    tv_count = len(frames)
+    now = time.time()
+    with _BASE_LOCK:
+        if force or not _BASE_CACHE["stocks"] or (now - _BASE_CACHE["ts"]) >= BASE_CACHE_TTL:
+            stocks, errors = fetch_base_history()
+            if stocks:
+                _BASE_CACHE["ts"] = now
+                _BASE_CACHE["stocks"] = stocks
+                _BASE_CACHE["errors"] = errors
+        base_stocks = _BASE_CACHE["stocks"]
+        errors = list(_BASE_CACHE["errors"])
 
-    # 2) Eksik kalan hisseler için otomatik Yahoo Finance yedeği
-    missing_metas = [m for m in BIST_SYMBOLS if m["symbol"] not in frames]
-    if missing_metas:
-        yf_frames = _fetch_via_yfinance(missing_metas, errors)
-        frames.update(yf_frames)
+    # TradingView canlı akışından gelen son fiyatları anında üzerine uygula
+    with _TV_LOCK:
+        tv_quotes = dict(_TV_QUOTES)
 
-    results: List[Dict[str, Any]] = []
-    for meta in BIST_SYMBOLS:
-        sub_df = frames.get(meta["symbol"])
-        try:
-            item = analyze_symbol(meta, sub_df) if sub_df is not None else None
-            if item:
-                results.append(item)
+    merged: List[Dict[str, Any]] = []
+    tv_applied = 0
+    for st in base_stocks:
+        item = dict(st)
+        q = tv_quotes.get(item["symbol"])
+        if q and q.get("last"):
+            tv_applied += 1
+            live_price = round(float(q["last"]), 2)
+            item["price"] = live_price
+            if q.get("change_percent") is not None:
+                item["changePct"] = round(float(q["change_percent"]), 2)
+            if q.get("volume") is not None and q["volume"] > 0:
+                item["volumeText"] = format_volume(float(q["volume"]))
+            # Kırılım/Aday durumunu canlı fiyata göre güncelle
+            res = item["resistance"]
+            dist_to_res = ((res - live_price) / res * 100.0) if res > 0 else 0.0
+            if live_price >= res:
+                item["badgeType"] = "KIRILIM"
+                item["badgeText"] = "AL Kırılım"
+            elif 0 < dist_to_res <= 3.5:
+                item["badgeType"] = "ADAY"
+                item["badgeText"] = f"Aday +{dist_to_res:.2f}%"
             else:
-                errors.append(f"{meta['symbol']}: yeterli veri alınamadı")
-        except Exception as exc:
-            errors.append(f"{meta['symbol']}: {exc}")
+                item["badgeType"] = "IZLE"
+                item["badgeText"] = f"Direnç -{dist_to_res:.1f}%"
+        merged.append(item)
 
     priority = {"KIRILIM": 0, "ADAY": 1, "IZLE": 2}
-    results.sort(key=lambda x: (priority.get(x["badgeType"], 9), -x["changePct"]))
+    merged.sort(key=lambda x: (priority.get(x["badgeType"], 9), -x["changePct"]))
 
-    up_count = sum(1 for r in results if r["changePct"] >= 0)
-    down_count = len(results) - up_count
-    pulse_pct = round((up_count / len(results)) * 100) if results else 0
+    up_count = sum(1 for r in merged if r["changePct"] >= 0)
+    down_count = len(merged) - up_count
+    pulse_pct = round((up_count / len(merged)) * 100) if merged else 0
 
     sector_map: Dict[str, List[float]] = {}
-    for r in results:
+    for r in merged:
         sector_map.setdefault(r["sector"], []).append(r["changePct"])
     sectors = [
         {
@@ -429,19 +459,19 @@ def fetch_bist_data() -> Dict[str, Any]:
     ]
     sectors.sort(key=lambda s: -s["pct"])
 
-    if tv_count > 0 and tv_active:
-        source_note = f"TradingView (Canlı Oturum) · BIST {len(results)} hisse"
-    elif tv_count > 0:
-        source_note = f"TradingView (Gecikmeli) · BIST {len(results)} hisse"
+    if tv_applied > 0 and _TV_STATE["authActive"]:
+        source_note = f"TradingView Canlı ({tv_applied}) · BIST {len(merged)}"
+    elif tv_applied > 0:
+        source_note = f"TradingView Akış ({tv_applied}) · BIST {len(merged)}"
     else:
-        source_note = f"Yahoo Finance (Yedek) · BIST {len(results)} hisse"
+        source_note = f"Yahoo Finance · BIST {len(merged)} hisse"
 
     now_tr = datetime.now(TR_TZ)
     return {
         "updatedAt": now_tr.strftime("%H:%M"),
         "updatedDate": now_tr.strftime("%d.%m.%Y"),
         "sourceNote": source_note,
-        "stocks": results,
+        "stocks": merged,
         "pulse": {
             "pct": pulse_pct,
             "up": up_count,
@@ -489,20 +519,23 @@ def auth_status() -> JSONResponse:
     return JSONResponse({"pinRequired": bool(os.getenv("APP_PIN", "").strip())})
 
 
+@app.get("/api/status")
+def api_status() -> JSONResponse:
+    with _TV_LOCK:
+        tv_count = len(_TV_QUOTES)
+    return JSONResponse({
+        "stocksCached": len(_BASE_CACHE["stocks"]),
+        "tvAuthActive": _TV_STATE["authActive"],
+        "tvConnected": _TV_STATE["connected"],
+        "tvQuotes": tv_count,
+        "tvError": _TV_STATE["error"],
+    })
+
+
 @app.get("/api/scan")
 def api_scan(
     force: int = Query(0, ge=0, le=1),
     x_app_pin: Optional[str] = Header(default=None),
 ) -> JSONResponse:
     check_pin(x_app_pin)
-    tv_active, _ = init_tradingview_auth()
-    ttl = 60 if tv_active else 600
-    now = time.time()
-    if not force and _CACHE["payload"] is not None and (now - _CACHE["ts"]) < ttl:
-        return JSONResponse(_CACHE["payload"])
-
-    payload = fetch_bist_data()
-    if payload["stocks"]:
-        _CACHE["ts"] = now
-        _CACHE["payload"] = payload
-    return JSONResponse(payload)
+    return JSONResponse(build_payload(force=force))
