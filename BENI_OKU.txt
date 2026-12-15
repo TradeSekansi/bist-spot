@@ -1,0 +1,35 @@
+BIST SPOT — 5 ADIMDA IPHONE'A KURULUM REHBERI (0 TL)
+
+1. ZIP'I AC
+Bu zip dosyasini bilgisayarinda veya telefonunda ac. Icinde 4 dosya goreceksin:
+- app.py
+- index.html
+- requirements.txt
+- render.yaml
+
+2. GITHUB'A YUKLE
+- github.com'da actigin "bist-spot" (Private / Gizli) projesine gir.
+- "uploading an existing file" (veya Add file -> Upload files) secenegine tikla.
+- Bu 4 dosyayi surukleyip birak ve alttaki yesil "Commit changes" butonuna bas.
+
+3. RENDER'DA YAYINLA
+- render.com'da sag ustten "New +" -> "Web Service" sec.
+- GitHub hesabindan "bist-spot" projesini sec.
+- Ayarlar otomatik gelir; gelmezse su ikisini yaz:
+  Build Command: pip install -r requirements.txt
+  Start Command: uvicorn app:app --host 0.0.0.0 --port $PORT
+- Plan olarak "Free" ($0) sec.
+- (Istege bagli) Uygulamayi sadece kendin acmak istersen "Environment Variables" kismina:
+  Key: APP_PIN
+  Value: (istedigin bir sifre, ornegin 482910)
+  ekleyebilirsin.
+- En alttaki "Deploy Web Service" butonuna bas ve 2-3 dakika bekle.
+
+4. IPHONE ANA EKRANINA EKLE
+- Render sana "https://bist-spot-xxxx.onrender.com" gibi bir adres verecek.
+- Bu adresi iPhone'da Safari ile ac.
+- Alttaki Paylas (yukari ok) simgesine dokun -> "Ana Ekrana Ekle" -> "Ekle".
+
+5. KULLANMAYA BASLA
+Artik telefonunun ana ekranindan kendi BIST Spot uygulaman olarak acilacak!
+Ilk asama 10 BIST hissesiyle (THYAO, ASELS, EREGL, TUPRS, AKBNK, KCHOL, SISE, GARAN, BIMAS, SAHOL) gercek gunluk fiyat ve grafik calisir. Dogruladiktan sonra tum BIST hisselerini, KAP akisini ve Gemini yapay zekayi ekleyebiliriz.
