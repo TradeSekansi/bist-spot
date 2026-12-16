@@ -30,10 +30,6 @@
       --text-primary: #f2f4f8;
       --text-secondary: #98a0b0;
       --text-muted: #5d6575;
-      --up: #10b981;
-      --up-bright: #34d399;
-      --down: #f43f5e;
-      --down-bright: #fb7185;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -61,7 +57,6 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Machined Primary Brass Button */
     .btn-brass {
       background: linear-gradient(180deg, #e5c678 0%, #c8a24b 100%);
       color: #090a0d;
@@ -73,7 +68,6 @@
     .btn-brass:hover { filter: brightness(1.06); }
     .btn-brass:active { transform: translateY(1px); filter: brightness(0.96); }
 
-    /* Machined Gunmetal Instrument Button */
     .btn-steel {
       background: linear-gradient(180deg, #191d27 0%, #12151c 100%);
       color: var(--text-primary);
@@ -96,7 +90,6 @@
     .btn-steel-gold:hover { border-color: rgba(235, 208, 137, 0.72); }
     .btn-steel-gold:active { transform: translateY(1px); }
 
-    /* Sharp Filter & Tab Chips */
     .chip-sharp {
       background: #101319;
       border: 1px solid rgba(255, 255, 255, 0.09);
@@ -112,7 +105,6 @@
       box-shadow: inset 0 1px 0 rgba(235, 208, 137, 0.14);
     }
 
-    /* Architectural Card Surface */
     .panel-sharp {
       background: linear-gradient(180deg, #10131a 0%, #0c0e13 100%);
       border: 1px solid rgba(255, 255, 255, 0.09);
@@ -120,7 +112,6 @@
       border-radius: 3px;
     }
 
-    /* Precision Input */
     .input-sharp {
       background: #0b0d12;
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -134,7 +125,6 @@
       box-shadow: 0 0 0 1px rgba(214, 178, 94, 0.25);
     }
 
-    /* Selected Row */
     .row-selected {
       background: linear-gradient(90deg, rgba(214, 178, 94, 0.11) 0%, rgba(18, 21, 28, 0.7) 42%, rgba(13, 15, 20, 0.4) 100%);
       box-shadow: inset 2px 0 0 var(--gold);
@@ -213,12 +203,13 @@
         </div>
       </div>
 
-      <!-- Sharp Filter Strip -->
+      <!-- 6-Option Sharp Filter Strip -->
       <div id="filterToolbar" class="px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         <button type="button" data-filter="ALL" class="filter-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tümü</button>
-        <button type="button" data-filter="KIRILIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">AL Kırılım</button>
-        <button type="button" data-filter="ADAY" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Aday</button>
-        <button type="button" data-filter="HACIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Hacim &gt; 1.3x</button>
+        <button type="button" data-filter="KIRILIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Kırılım</button>
+        <button type="button" data-filter="SIKISMA" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Sıkışma Adayı</button>
+        <button type="button" data-filter="HACIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Hacim ≥ 1.5x</button>
+        <button type="button" data-filter="RSPLUS" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Endeks Lideri</button>
         <button type="button" data-filter="BIST30" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST 30</button>
       </div>
     </header>
@@ -239,13 +230,11 @@
 
         <!-- ARCHITECTURAL PINNED CHART DOCK -->
         <div id="chartPanel" class="shrink-0 flex flex-col overflow-hidden bg-[#0c0e13] border-t border-[#282e3b] shadow-[0_-12px_28px_rgba(0,0,0,0.7)]" style="height: 50%; min-height: 245px; max-height: 76%;">
-          <!-- Precision Milled Drag Handle -->
           <div id="dragHandle" title="Yukarı/aşağı sürükle veya dokun" class="drag-handle-area w-full py-2 flex flex-col items-center justify-center gap-[3px] cursor-ns-resize group border-b border-white/[0.04] bg-[#0f1218]">
             <span class="w-8 h-[1.5px] bg-white/25 group-hover:bg-[#d6b25e] transition-colors"></span>
             <span class="w-5 h-[1px] bg-white/12 group-hover:bg-[#d6b25e]/60 transition-colors"></span>
           </div>
 
-          <!-- Chart Header -->
           <div class="px-3.5 pt-2 pb-1.5 flex items-center justify-between gap-2">
             <div class="min-w-0 flex items-baseline gap-2.5">
               <span id="chartSymbol" class="font-mono-num text-[15px] font-bold text-[#f4f6fa] tracking-tight">—</span>
@@ -256,7 +245,6 @@
             </button>
           </div>
 
-          <!-- Connected Sharp Timeframe Bar -->
           <div class="px-3.5 pb-1.5">
             <div class="grid grid-cols-3 border border-white/[0.1] rounded-[2px] bg-[#080a0d] divide-x divide-white/[0.08] overflow-hidden">
               <button type="button" data-tf="1G" class="tf-seg py-1.5 text-[11px] font-semibold bg-[#181d27] text-[#ebd089] cursor-pointer">Günlük (1G)</button>
@@ -265,15 +253,12 @@
             </div>
           </div>
 
-          <!-- Technical OHLC Strip -->
           <div id="ohlcStrip" class="px-3.5 pb-1 text-[10px] text-[#7e8798] font-mono-num flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap"></div>
 
-          <!-- Candlestick Canvas -->
           <div id="chartCanvasWrap" class="relative flex-1 min-h-0 w-full px-1">
             <canvas id="candleCanvas" class="w-full h-full block"></canvas>
           </div>
 
-          <!-- Machined Action Strip -->
           <div class="shrink-0 px-3 py-2 border-t border-white/[0.08] bg-[#090b0f] flex items-center gap-1.5">
             <button id="openDetailBtn" type="button" class="btn-steel-gold flex-1 h-[34px] flex items-center justify-center text-[11.5px] font-semibold tracking-tight cursor-pointer">
               Detay &amp; Çizgiler
@@ -388,43 +373,69 @@
 
     <!-- ARCHITECTURAL DETAIL SHEET -->
     <div id="detailModal" class="hidden absolute inset-0 z-40 bg-black/75 flex items-end justify-center">
-      <div class="w-full bg-[#0d1016] border-t-2 border-t-[#d6b25e]/70 p-4 pb-6 shadow-[0_-16px_40px_rgba(0,0,0,0.85)] fade-in" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);">
-        <div class="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.08]">
-          <div>
-            <div class="flex items-center gap-2">
+      <div class="w-full max-h-[86vh] overflow-y-auto no-scrollbar bg-[#0d1016] border-t-2 border-t-[#d6b25e]/70 p-4 shadow-[0_-16px_40px_rgba(0,0,0,0.85)] fade-in" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);">
+        <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
               <h2 id="detailSymbol" class="font-mono-num text-base font-bold text-white tracking-tight">—</h2>
               <span id="detailBadge" class="px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border"></span>
+              <span id="detailSessionTag" class="px-1.5 py-0.5 rounded-[2px] text-[9.5px] font-mono-num bg-white/[0.05] text-[#98a0b0] border border-white/[0.09]"></span>
             </div>
-            <p id="detailName" class="text-xs text-[#8f97a8] mt-0.5"></p>
+            <p id="detailName" class="text-xs text-[#8f97a8] mt-0.5 truncate"></p>
           </div>
-          <button id="closeDetailBtn" type="button" class="btn-steel w-7 h-7 text-[#98a0b0] hover:text-white flex items-center justify-center text-xs cursor-pointer">✕</button>
+          <button id="closeDetailBtn" type="button" class="btn-steel w-7 h-7 text-[#98a0b0] hover:text-white flex items-center justify-center text-xs cursor-pointer shrink-0">✕</button>
         </div>
 
-        <div class="mt-3 panel-sharp p-3">
-          <p class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#7e8798]">Tarama Sebebi</p>
-          <p id="detailReason" class="text-xs font-medium text-[#f2f4f8] mt-1 leading-snug"></p>
+        <!-- Trap / Warning Banner -->
+        <div id="detailTrapBox" class="hidden mt-2.5 px-3 py-2 rounded-[2px] bg-rose-500/10 border border-rose-500/35 text-[11px] text-rose-200 leading-snug"></div>
+        <div id="detailRsiWarnBox" class="hidden mt-2 px-3 py-1.5 rounded-[2px] bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-snug"></div>
+
+        <!-- 4 Onay Kapısı Kontrol Listesi -->
+        <div class="mt-2.5 panel-sharp p-3">
+          <div class="flex items-center justify-between mb-2">
+            <p class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#7e8798]">Onay Kapıları</p>
+            <span id="detailGatesCount" class="font-mono-num text-[10.5px] font-semibold text-[#ebd089]"></span>
+          </div>
+          <div id="detailGatesGrid" class="space-y-1.5 text-[11px]"></div>
         </div>
 
+        <!-- Çift Teknik Risk Referansı -->
         <div class="mt-2 grid grid-cols-2 gap-1.5 text-xs font-mono-num">
-          <div class="panel-sharp p-2.5">
-            <p class="font-sans text-[10px] text-[#7e8798]">Güncel Fiyat</p>
-            <p id="detailPrice" class="font-bold text-white mt-0.5"></p>
+          <div class="panel-sharp p-2.5 border-rose-500/20">
+            <p class="font-sans text-[10px] text-[#7e8798]">Yapısal Stop (10G Dip)</p>
+            <p id="detailStructStop" class="font-bold text-rose-400 mt-0.5">—</p>
           </div>
-          <div class="panel-sharp p-2.5 border-rose-500/25">
-            <p class="font-sans text-[10px] text-[#7e8798]">Teknik Stop</p>
-            <p id="detailStop" class="font-bold text-rose-400 mt-0.5"></p>
+          <div class="panel-sharp p-2.5 border-rose-500/20">
+            <p class="font-sans text-[10px] text-[#7e8798]">ATR Stop (1.5×ATR14)</p>
+            <p id="detailAtrStop" class="font-bold text-rose-300 mt-0.5">—</p>
           </div>
           <div class="panel-sharp p-2.5">
             <p class="font-sans text-[10px] text-[#7e8798]">20G Direnç / POC</p>
-            <p id="detailResPoc" class="font-semibold text-[#ebd089] mt-0.5"></p>
+            <p id="detailResPoc" class="font-semibold text-[#ebd089] mt-0.5">—</p>
           </div>
           <div class="panel-sharp p-2.5">
-            <p class="font-sans text-[10px] text-[#7e8798]">EMA50 / RSI(14)</p>
-            <p id="detailEmaRsi" class="font-semibold text-[#d5dbe6] mt-0.5"></p>
+            <p class="font-sans text-[10px] text-[#7e8798]">EMA20 / EMA50</p>
+            <p id="detailEmaPair" class="font-semibold text-[#d5dbe6] mt-0.5">—</p>
+          </div>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">RSI(14) / Mum Gücü</p>
+            <p id="detailRsiPower" class="font-semibold text-[#d5dbe6] mt-0.5">—</p>
+          </div>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]" id="detailRsLabel">Endeks Gücü (RS60 / RS20)</p>
+            <p id="detailRsPair" class="font-semibold text-[#d5dbe6] mt-0.5">—</p>
+          </div>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">Göreceli Hacim (RVOL)</p>
+            <p id="detailRvol" class="font-semibold text-[#d5dbe6] mt-0.5">—</p>
+          </div>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">Sıkışma (TR5 / TR20)</p>
+            <p id="detailTrPair" class="font-semibold text-[#d5dbe6] mt-0.5">—</p>
           </div>
         </div>
 
-        <div class="mt-3 pt-3 border-t border-white/[0.08]">
+        <div class="mt-3 pt-2.5 border-t border-white/[0.08]">
           <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#7e8798] mb-2">Grafik Çizgileri</p>
           <div class="grid grid-cols-3 gap-1.5">
             <button id="toggleTrendBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">Trend</button>
@@ -464,7 +475,8 @@
         stocks: [],
         pulse: null,
         updatedAt: '—',
-        sourceNote: 'Gecikmeli veri',
+        sourceNote: 'Veri bekleniyor',
+        sessionMode: 'CLOSED',
         activeTab: 'bist',
         ekstralarSubTab: 'kap',
         selectedSymbol: 'THYAO',
@@ -478,8 +490,9 @@
         showLevels: true,
         chartHeightPct: savedPct,
         pin: savedPin,
+        scanInFlight: false,
         aiMessages: [
-          { role: 'ai', text: 'Canlı BIST 100 verisi ve son KAP bildirimleri üzerinden herhangi bir hisse kodunu (örn. THYAO, ASELS, TUPRS) yazarak anında teknik ve haber özeti alabilirsin.' }
+          { role: 'ai', text: 'Canlı BIST 100 verisi, onay kapıları ve son KAP bildirimleri üzerinden herhangi bir hisse kodunu (örn. THYAO, ASELS, TUPRS) yazarak anında teknik ve haber özeti alabilirsin.' }
         ]
       };
 
@@ -541,12 +554,21 @@
         closeDetailBtn: document.getElementById('closeDetailBtn'),
         detailSymbol: document.getElementById('detailSymbol'),
         detailBadge: document.getElementById('detailBadge'),
+        detailSessionTag: document.getElementById('detailSessionTag'),
         detailName: document.getElementById('detailName'),
-        detailReason: document.getElementById('detailReason'),
-        detailPrice: document.getElementById('detailPrice'),
-        detailStop: document.getElementById('detailStop'),
+        detailTrapBox: document.getElementById('detailTrapBox'),
+        detailRsiWarnBox: document.getElementById('detailRsiWarnBox'),
+        detailGatesCount: document.getElementById('detailGatesCount'),
+        detailGatesGrid: document.getElementById('detailGatesGrid'),
+        detailStructStop: document.getElementById('detailStructStop'),
+        detailAtrStop: document.getElementById('detailAtrStop'),
         detailResPoc: document.getElementById('detailResPoc'),
-        detailEmaRsi: document.getElementById('detailEmaRsi'),
+        detailEmaPair: document.getElementById('detailEmaPair'),
+        detailRsiPower: document.getElementById('detailRsiPower'),
+        detailRsLabel: document.getElementById('detailRsLabel'),
+        detailRsPair: document.getElementById('detailRsPair'),
+        detailRvol: document.getElementById('detailRvol'),
+        detailTrPair: document.getElementById('detailTrPair'),
         detailFavBtn: document.getElementById('detailFavBtn'),
         detailAiBtn: document.getElementById('detailAiBtn')
       };
@@ -565,16 +587,29 @@
         }, 1800);
       }
 
-      function fmt(v) { return Number(v).toFixed(2); }
+      function fmt(v, digits = 2) {
+        if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+        return Number(v).toFixed(digits);
+      }
+
+      function fmtSigned(v, digits = 1, suffix = '') {
+        if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+        const n = Number(v);
+        return `${n >= 0 ? '+' : ''}${n.toFixed(digits)}${suffix}`;
+      }
 
       function saveFavs() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...state.favorites])); } catch (e) {} }
       function saveHeight() { try { localStorage.setItem(HEIGHT_KEY, String(Math.round(state.chartHeightPct))); } catch (e) {} }
 
-      async function loadScanData(force) {
-        els.scanIcon.classList.add('animate-spin-fast');
-        els.scanBtnText.textContent = 'Taranıyor';
-        els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-amber-400 shrink-0';
-        els.headerStatusText.textContent = 'Gerçek BIST verisi alınıyor...';
+      async function loadScanData(force, silent = false) {
+        if (state.scanInFlight) return;
+        state.scanInFlight = true;
+        if (!silent) {
+          els.scanIcon.classList.add('animate-spin-fast');
+          els.scanBtnText.textContent = 'Taranıyor';
+          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-amber-400 shrink-0';
+          els.headerStatusText.textContent = 'Gerçek BIST verisi alınıyor...';
+        }
 
         try {
           const headers = state.pin ? { 'X-App-Pin': state.pin } : {};
@@ -592,7 +627,8 @@
           state.stocks = data.stocks || [];
           state.pulse = data.pulse || null;
           state.updatedAt = data.updatedAt || '—';
-          state.sourceNote = data.sourceNote || 'Gecikmeli veri';
+          state.sourceNote = data.sourceNote || 'Günlük veri';
+          state.sessionMode = data.sessionMode || 'CLOSED';
 
           if (state.stocks.length > 0 && !state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
             state.selectedSymbol = state.stocks[0].symbol;
@@ -602,23 +638,37 @@
           updateViews();
           if (force) showToast('Gerçek BIST verisi yenilendi');
         } catch (err) {
-          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-rose-400 shrink-0';
-          els.headerStatusText.textContent = 'Veri alınamadı · Tekrar dene';
-          if (state.stocks.length === 0) {
-            els.stockListContainer.innerHTML = '<div class="p-8 text-center text-xs text-rose-300">Gerçek BIST verisi alınamadı. Sağ üstteki Tara tuşuna tekrar dokun.</div>';
+          if (!silent) {
+            els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-rose-400 shrink-0';
+            els.headerStatusText.textContent = 'Veri alınamadı · Tekrar dene';
+            if (state.stocks.length === 0) {
+              els.stockListContainer.innerHTML = '<div class="p-8 text-center text-xs text-rose-300">Gerçek BIST verisi alınamadı. Sağ üstteki Tara tuşuna tekrar dokun.</div>';
+            }
           }
         } finally {
-          els.scanIcon.classList.remove('animate-spin-fast');
-          els.scanBtnText.textContent = 'Tara';
+          state.scanInFlight = false;
+          if (!silent) {
+            els.scanIcon.classList.remove('animate-spin-fast');
+            els.scanBtnText.textContent = 'Tara';
+          }
         }
+      }
+
+      function badgeStyle(badgeType) {
+        if (badgeType === 'KIRILIM') return 'bg-emerald-500/14 text-emerald-300 border-emerald-500/45';
+        if (badgeType === 'GECICI_KIRILIM') return 'bg-sky-500/14 text-sky-300 border-sky-500/45';
+        if (badgeType === 'SIKISMA') return 'bg-[#d6b25e]/14 text-[#ebd089] border-[#d6b25e]/45';
+        if (badgeType === 'ZAYIF_KIRILIM') return 'bg-rose-500/14 text-rose-300 border-rose-500/45';
+        return 'bg-white/[0.04] text-[#98a0b0] border-white/[0.1]';
       }
 
       function getFilteredStocks() {
         return state.stocks.filter((st) => {
           if (state.activeTab === 'takip' && !state.favorites.has(st.symbol)) return false;
-          if (state.filterMode === 'KIRILIM' && st.badgeType !== 'KIRILIM') return false;
-          if (state.filterMode === 'ADAY' && st.badgeType !== 'ADAY') return false;
-          if (state.filterMode === 'HACIM' && st.relVol <= 1.3) return false;
+          if (state.filterMode === 'KIRILIM' && st.badgeType !== 'KIRILIM' && st.badgeType !== 'GECICI_KIRILIM') return false;
+          if (state.filterMode === 'SIKISMA' && st.badgeType !== 'SIKISMA') return false;
+          if (state.filterMode === 'HACIM' && !st.volFilterPass) return false;
+          if (state.filterMode === 'RSPLUS' && !st.rsFilterPass) return false;
           if (state.filterMode === 'BIST30' && !st.bist30) return false;
           if (state.searchQuery.trim() !== '') {
             const q = state.searchQuery.trim().toLowerCase();
@@ -644,21 +694,19 @@
           const isSel = st.symbol === state.selectedSymbol;
           const isFav = state.favorites.has(st.symbol);
           const isPos = st.changePct >= 0;
-          const badgeClass = st.badgeType === 'KIRILIM'
-            ? 'bg-emerald-500/12 text-emerald-300 border-emerald-500/40'
-            : st.badgeType === 'ADAY'
-            ? 'bg-[#d6b25e]/12 text-[#ebd089] border-[#d6b25e]/40'
-            : 'bg-white/[0.04] text-[#98a0b0] border-white/[0.1]';
+          const bStyle = badgeStyle(st.badgeType);
+          const rsiWarn = st.rsiHighWarning ? '<span class="px-1 py-[1px] rounded-[2px] text-[9px] font-mono-num font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">RSI+</span>' : '';
           return `
             <div data-symbol="${st.symbol}" class="stock-row px-3.5 min-h-[46px] py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors ${isSel ? 'row-selected' : 'hover:bg-white/[0.025]'}">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0">
                 <span class="font-mono-num text-[13.5px] font-bold text-[#f4f6fa] tracking-tight">${st.symbol}</span>
                 ${isFav ? '<span class="w-1.5 h-1.5 rounded-[1px] bg-[#d6b25e] shrink-0"></span>' : ''}
-                <span class="px-1.5 py-[2px] rounded-[2px] text-[10px] font-semibold border ${badgeClass} truncate">${st.badgeText}</span>
+                <span class="px-1.5 py-[2px] rounded-[2px] text-[10px] font-semibold border ${bStyle} truncate">${st.badgeText}</span>
+                ${rsiWarn}
               </div>
               <div class="flex items-baseline gap-2.5 shrink-0 font-mono-num">
                 <span class="text-[13.5px] font-semibold text-[#f4f6fa]">₺${fmt(st.price)}</span>
-                <span class="text-[11.5px] font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${st.changePct.toFixed(2)}%</span>
+                <span class="text-[11.5px] font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${fmt(st.changePct)}%</span>
               </div>
             </div>`;
         }).join('');
@@ -682,7 +730,7 @@
         const isFav = state.favorites.has(stock.symbol);
         const isPos = stock.changePct >= 0;
         els.chartSymbol.textContent = stock.symbol;
-        els.chartPriceBadge.textContent = `₺${fmt(stock.price)}  ${isPos ? '+' : ''}${stock.changePct.toFixed(2)}%`;
+        els.chartPriceBadge.textContent = `₺${fmt(stock.price)}  ${isPos ? '+' : ''}${fmt(stock.changePct)}%`;
         els.chartPriceBadge.className = `font-mono-num text-xs font-semibold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
 
         els.chartFavIcon.setAttribute('fill', isFav ? 'currentColor' : 'none');
@@ -707,8 +755,8 @@
           <span>Y <strong class="text-[#e5e9f0] font-semibold">${fmt(last.high)}</strong></span>
           <span>D <strong class="text-[#e5e9f0] font-semibold">${fmt(last.low)}</strong></span>
           <span>K <strong class="${last.close >= last.open ? 'text-emerald-400' : 'text-rose-400'} font-semibold">${fmt(last.close)}</strong></span>
-          <span>EMA50 <strong class="text-[#ebd089] font-semibold">${fmt(last.ema50)}</strong></span>
-          <span>Stop <strong class="text-rose-400 font-semibold">₺${fmt(stock.stop)}</strong></span>
+          <span>EMA50 <strong class="text-[#ebd089] font-semibold">${fmt(stock.ema50)}</strong></span>
+          <span>Stop <strong class="text-rose-400 font-semibold">${stock.stop !== null ? '₺' + fmt(stock.stop) : '—'}</strong></span>
         `;
 
         drawCanvas(stock, candles);
@@ -741,8 +789,8 @@
           if (c.volume > maxV) maxV = c.volume;
         }
         if (state.showLevels) {
-          minP = Math.min(minP, stock.stop * 0.985);
-          maxP = Math.max(maxP, stock.resistance * 1.015);
+          if (stock.stop !== null) minP = Math.min(minP, stock.stop * 0.985);
+          if (stock.resistance !== null) maxP = Math.max(maxP, stock.resistance * 1.015);
         }
         const range = Math.max(0.001, maxP - minP);
         minP -= range * 0.06; maxP += range * 0.06;
@@ -764,22 +812,29 @@
         }
 
         if (state.showLevels) {
-          const yRes = yOf(stock.resistance);
-          ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
-          ctx.fillRect(padLeft, yRes - 4, plotW, 8);
-          ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
-          ctx.beginPath(); ctx.moveTo(padLeft, yRes); ctx.lineTo(w - padRight, yRes); ctx.stroke();
-          ctx.fillStyle = '#fda4af'; ctx.font = '700 8.5px "JetBrains Mono", monospace';
-          ctx.fillText('DİR', padLeft + 3, yRes - 6);
+          if (stock.resistance !== null) {
+            const yRes = yOf(stock.resistance);
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
+            ctx.fillRect(padLeft, yRes - 4, plotW, 8);
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+            ctx.beginPath(); ctx.moveTo(padLeft, yRes); ctx.lineTo(w - padRight, yRes); ctx.stroke();
+            ctx.fillStyle = '#fda4af'; ctx.font = '700 8.5px "JetBrains Mono", monospace';
+            ctx.fillText('DİR', padLeft + 3, yRes - 6);
+          }
 
-          const yPoc = yOf(stock.poc);
-          ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(214, 178, 94, 0.55)';
-          ctx.beginPath(); ctx.moveTo(padLeft, yPoc); ctx.lineTo(w - padRight, yPoc); ctx.stroke(); ctx.restore();
-          ctx.fillStyle = '#ebd089'; ctx.fillText('POC', padLeft + 3, yPoc - 4);
+          if (stock.poc !== null) {
+            const yPoc = yOf(stock.poc);
+            ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(214, 178, 94, 0.55)';
+            ctx.beginPath(); ctx.moveTo(padLeft, yPoc); ctx.lineTo(w - padRight, yPoc); ctx.stroke(); ctx.restore();
+            ctx.fillStyle = '#ebd089'; ctx.font = '700 8.5px "JetBrains Mono", monospace';
+            ctx.fillText('POC', padLeft + 3, yPoc - 4);
+          }
 
-          const yStop = yOf(stock.stop);
-          ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
-          ctx.beginPath(); ctx.moveTo(padLeft, yStop); ctx.lineTo(w - padRight, yStop); ctx.stroke(); ctx.restore();
+          if (stock.stop !== null) {
+            const yStop = yOf(stock.stop);
+            ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
+            ctx.beginPath(); ctx.moveTo(padLeft, yStop); ctx.lineTo(w - padRight, yStop); ctx.stroke(); ctx.restore();
+          }
         }
 
         const volBaseY = h - padBottom;
@@ -828,6 +883,7 @@
         }
 
         function drawTag(price, bg, fg) {
+          if (price === null || price === undefined) return;
           const y = Math.max(padTop + 6, Math.min(padTop + priceH - 6, yOf(price)));
           ctx.fillStyle = bg;
           ctx.fillRect(w - padRight + 2, y - 7, padRight - 4, 14);
@@ -898,13 +954,16 @@
                 <span class="font-mono-num text-[10px] text-[#7e8798] shrink-0">${sec.breadth}</span>
               </div>
               <div class="mt-1.5 flex items-center justify-between">
-                <p class="font-mono-num text-sm font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${sec.pct.toFixed(2)}%</p>
+                <p class="font-mono-num text-sm font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${fmt(sec.pct)}%</p>
                 <span class="w-1.5 h-1.5 rounded-[1px] ${pos ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
               </div>
             </div>`;
         }).join('');
 
-        const leaders = [...state.stocks].sort((a, b) => b.relVol - a.relVol).slice(0, 5);
+        const leaders = [...state.stocks]
+          .filter((s) => s.relVol !== null)
+          .sort((a, b) => (b.relVol || 0) - (a.relVol || 0))
+          .slice(0, 5);
         els.nabizLeaders.innerHTML = leaders.map((st) => `
           <button type="button" data-jump-symbol="${st.symbol}" class="nabiz-jump w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-white/[0.03] cursor-pointer text-left">
             <div class="min-w-0">
@@ -912,8 +971,8 @@
               <span class="ml-2 text-[11px] text-[#7e8798]">${st.sector}</span>
             </div>
             <div class="flex items-center gap-2.5 font-mono-num shrink-0">
-              <span class="text-xs font-semibold text-[#ebd089]">${st.relVol.toFixed(2)}x</span>
-              <span class="text-xs font-semibold w-14 text-right ${st.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.changePct >= 0 ? '+' : ''}${st.changePct.toFixed(2)}%</span>
+              <span class="text-xs font-semibold text-[#ebd089]">${fmt(st.relVol)}x</span>
+              <span class="text-xs font-semibold w-14 text-right ${st.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.changePct >= 0 ? '+' : ''}${fmt(st.changePct)}%</span>
             </div>
           </button>`).join('');
       }
@@ -930,7 +989,7 @@
         const up = q.toUpperCase();
         const st = state.stocks.find((s) => up.includes(s.symbol));
         if (!st) return 'Listede bulunan bir hisse kodu yaz (örn. THYAO, ASELS, EREGL, TUPRS, AKBNK, KCHOL, SISE, GARAN, BIMAS, SAHOL).';
-        return `${st.symbol} (${st.name}) — Gerçek Günlük Veri Özeti:\n• Son Fiyat: ₺${fmt(st.price)} (${st.changePct >= 0 ? '+' : ''}${st.changePct.toFixed(2)}%)\n• Durum: ${st.badgeText} (${st.reason})\n• 20G Direnç: ₺${fmt(st.resistance)} · POC: ₺${fmt(st.poc)}\n• EMA50: ₺${fmt(st.ema50)} · RSI(14): ${st.rsi}\n• Teknik Stop: ₺${fmt(st.stop)} (${st.stopPct.toFixed(2)}%)\n• Hacim: ${st.volumeText} (${st.relVol.toFixed(2)}x)`;
+        return `${st.symbol} (${st.name}) — Teknik Özet:\n• Fiyat: ₺${fmt(st.price)} (${st.changePct >= 0 ? '+' : ''}${fmt(st.changePct)}%)\n• Durum: ${st.badgeText} (${st.reason})\n• 20G Direnç: ₺${fmt(st.resistance)} · EMA20/50: ₺${fmt(st.ema20)} / ₺${fmt(st.ema50)}\n• RSI(14): ${fmt(st.rsi, 1)} · RVOL: ${fmt(st.relVol)}x · RS60: ${fmtSigned(st.rs60)}\n• Risk Referansları: 10G Dip ₺${fmt(st.structStop)} | ATR Stop ₺${fmt(st.atrStop)}`;
       }
 
       function updateViews() {
@@ -945,7 +1004,7 @@
         els.headerTitle.textContent = state.activeTab === 'bist' ? 'BIST Spot'
           : state.activeTab === 'takip' ? 'Takip Listem'
           : state.activeTab === 'nabiz' ? 'Piyasa Nabzı' : 'Ekstralar';
-        els.headerStatusText.textContent = `Son güncelleme ${state.updatedAt} · ${state.sourceNote}`;
+        els.headerStatusText.textContent = `${state.updatedAt} · ${state.sourceNote}`;
 
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           const active = btn.dataset.tab === state.activeTab;
@@ -969,23 +1028,97 @@
         else renderAiChat();
       }
 
+      function gateBadge(status) {
+        if (status === 'pass') return '<span class="font-mono-num font-bold text-emerald-400">✓</span>';
+        if (status === 'fail') return '<span class="font-mono-num font-bold text-rose-400">✕</span>';
+        if (status === 'pending') return '<span class="font-mono-num font-semibold text-sky-400">◷</span>';
+        return '<span class="font-mono-num text-[#666f80]">—</span>';
+      }
+
+      function boolGate(val) {
+        if (val === true) return 'pass';
+        if (val === false) return 'fail';
+        return 'na';
+      }
+
       function openDetailModal() {
         const st = state.stocks.find((s) => s.symbol === state.selectedSymbol);
         if (!st) return;
         const isFav = state.favorites.has(st.symbol);
-        const isPos = st.changePct >= 0;
+        const g = st.gates || {};
+
         els.detailSymbol.textContent = `${st.symbol} · BIST`;
         els.detailBadge.textContent = st.badgeText;
-        els.detailBadge.className = st.badgeType === 'KIRILIM'
-          ? 'px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-emerald-500/12 text-emerald-300 border-emerald-500/40'
-          : 'px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-[#d6b25e]/12 text-[#ebd089] border-[#d6b25e]/40';
+        els.detailBadge.className = `px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border ${badgeStyle(st.badgeType)}`;
+        els.detailSessionTag.textContent = st.closePending ? `Son mum · ${st.barDate}` : st.isIntraday ? `Seans İçi · ${st.barDate}` : `Kapanış · ${st.barDate}`;
         els.detailName.textContent = `${st.name} · ${st.sector}`;
-        els.detailReason.textContent = st.reason;
-        els.detailPrice.textContent = `₺${fmt(st.price)} (${isPos ? '+' : ''}${st.changePct.toFixed(2)}%)`;
-        els.detailPrice.className = `font-bold mt-0.5 ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
-        els.detailStop.textContent = `₺${fmt(st.stop)} (${st.stopPct.toFixed(2)}%)`;
+
+        if (st.trapRisk && st.trapReasons && st.trapReasons.length > 0) {
+          els.detailTrapBox.textContent = `Eksik Onay: ${st.trapReasons.join(' · ')}`;
+          els.detailTrapBox.classList.remove('hidden');
+        } else {
+          els.detailTrapBox.classList.add('hidden');
+        }
+
+        if (st.rsiHighWarning) {
+          els.detailRsiWarnBox.textContent = `Yüksek Momentum Uyarısı: RSI(14) ${fmt(st.rsi, 1)} (> 78) — elenmedi, uzama riski izlenmeli.`;
+          els.detailRsiWarnBox.classList.remove('hidden');
+        } else {
+          els.detailRsiWarnBox.classList.add('hidden');
+        }
+
+        els.detailGatesCount.textContent = `${st.gatesPassed}/4 Geçti${st.gatesPending > 0 ? ` · ${st.gatesPending} Bekliyor` : ''}`;
+
+        const rows = [
+          {
+            st: g.resistance,
+            label: '20G Direnç Üstü',
+            val: st.resistance !== null ? `₺${fmt(st.price)} / ₺${fmt(st.resistance)}` : 'Veri yok'
+          },
+          {
+            st: g.volume,
+            label: 'Hacim Onayı (≥ 1.5x)',
+            val: st.closePending ? 'Kapanış bekleniyor' : g.volume === 'pending'
+              ? `Seans içi (${fmt(st.relVol)}x · Kapanış bekleniyor)`
+              : (st.relVol !== null ? `${fmt(st.relVol)}x` : 'Veri yok')
+          },
+          {
+            st: g.trend,
+            label: 'Ana Trend (Fiyat > EMA50 · EMA20 > EMA50)',
+            val: `${gateBadge(boolGate(g.priceAboveEma50))} Fiyat  ${gateBadge(boolGate(g.ema20AboveEma50))} EMA20`
+          },
+          {
+            st: g.momentum,
+            label: 'Momentum (RSI ≥ 52 · Mum Gücü ≥ %65)',
+            val: `${gateBadge(boolGate(g.rsiOk))} RSI ${fmt(st.rsi, 1)}  ${gateBadge(g.closePowerState)} Mum ${st.closePower !== null ? '%' + fmt(st.closePower, 0) : '—'}`
+          }
+        ];
+
+        els.detailGatesGrid.innerHTML = rows.map((r) => `
+          <div class="flex items-center justify-between gap-2 py-1 border-b border-white/[0.05] last:border-b-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-3.5 text-center shrink-0">${gateBadge(r.st)}</span>
+              <span class="text-[#d5dbe6] truncate">${r.label}</span>
+            </div>
+            <span class="font-mono-num text-[10.5px] text-[#98a0b0] shrink-0">${r.val}</span>
+          </div>`).join('');
+
+        els.detailStructStop.textContent = st.structStop !== null
+          ? `₺${fmt(st.structStop)} (-%${fmt(st.structStopRisk, 1)})`
+          : 'Geçerli dip yok';
+        els.detailAtrStop.textContent = st.atrStop !== null
+          ? `₺${fmt(st.atrStop)} (-%${fmt(st.atrStopRisk, 1)})`
+          : 'Veri yetersiz';
         els.detailResPoc.textContent = `₺${fmt(st.resistance)} / ₺${fmt(st.poc)}`;
-        els.detailEmaRsi.textContent = `₺${fmt(st.ema50)} · RSI ${st.rsi}`;
+        els.detailEmaPair.textContent = `₺${fmt(st.ema20)} / ₺${fmt(st.ema50)}`;
+        els.detailRsiPower.textContent = `${fmt(st.rsi, 1)} / ${st.closePower !== null ? '%' + fmt(st.closePower, 0) : '—'}`;
+        els.detailRsLabel.textContent = st.rsDate ? `Endeks Gücü (${st.rsDate})` : 'Endeks Gücü (RS60 / RS20)';
+        els.detailRsPair.textContent = `${fmtSigned(st.rs60)} / ${fmtSigned(st.rs20)}`;
+        els.detailRvol.textContent = st.relVol !== null ? `${fmt(st.relVol)}x (${st.volumeText})` : '—';
+        els.detailTrPair.textContent = (st.tr5 !== null && st.tr20 !== null)
+          ? `${fmt(st.tr5)} / ${fmt(st.tr20)} (${fmt(st.trRatio)}x)`
+          : '—';
+
         els.detailFavBtn.textContent = isFav ? 'Takipten Çıkar' : 'Takibe Ekle';
         updateLayerButtons();
         els.detailModal.classList.remove('hidden');
@@ -1135,7 +1268,7 @@
         els.detailModal.classList.add('hidden');
         state.activeTab = 'ekstralar'; state.ekstralarSubTab = 'ai';
         updateViews();
-        const q = customPrompt || `${sym} için güncel fiyat, direnç, stop, EMA50, RSI ve son KAP durumunu kısaca değerlendir.`;
+        const q = customPrompt || `${sym} için güncel fiyat, onay kapıları, risk referansları, RS60 ve son KAP durumunu kısaca değerlendir.`;
         askAiBackend(q, sym);
       }
       els.askAiFromChartBtn.addEventListener('click', () => jumpToAi(state.selectedSymbol));
@@ -1175,7 +1308,6 @@
         });
       }
 
-      // Ekstralar sekmesine geçince KAP'ı otomatik yükle
       document.querySelectorAll('.nav-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (btn.dataset.tab === 'ekstralar' && state.ekstralarSubTab === 'kap') {
@@ -1193,6 +1325,13 @@
       });
 
       window.addEventListener('resize', () => { if (state.activeTab === 'bist' || state.activeTab === 'takip') renderChart(); });
+
+      // Kontrollü canlı yenileme (sayfa görünürken 60 sn'de bir, çakışma korumalı)
+      setInterval(() => {
+        if (document.visibilityState === 'visible' && !state.scanInFlight) {
+          loadScanData(0, true);
+        }
+      }, 60000);
 
       // Boot
       loadScanData(0);

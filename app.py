@@ -1,3 +1,4 @@
+import math
 import os
 import threading
 import time
@@ -21,6 +22,7 @@ except Exception:
 
 BASE_DIR = Path(__file__).resolve().parent
 TR_TZ = timezone(timedelta(hours=3))
+EPS = 1e-9
 
 # Güncel BIST 100 listesi (BIST 30 hisseleri bist30=True olarak işaretli)
 BIST30_SET = {
@@ -145,8 +147,13 @@ BIST_SYMBOLS = [
 ]
 SYMBOL_SET = {m["symbol"] for m in BIST_SYMBOLS}
 
-BASE_CACHE_TTL = 900  # 15 dk geçmiş mum önbelleği
-_BASE_CACHE: Dict[str, Any] = {"ts": 0.0, "stocks": [], "errors": []}
+BASE_CACHE_TTL = 900  # 15 dk geçmiş mum ve XU100 önbelleği
+_BASE_CACHE: Dict[str, Any] = {
+    "ts": 0.0,
+    "dfs": {},          # symbol -> normalized DataFrame
+    "xu100": None,      # normalized Series (Close indexed by date)
+    "errors": [],
+}
 _BASE_LOCK = threading.Lock()
 
 KAP_CACHE_TTL = 300  # 5 dk hisse bazlı KAP önbelleği
@@ -163,13 +170,84 @@ _TV_STATE: Dict[str, Any] = {
     "lastQuoteAt": 0.0,
 }
 
-app = FastAPI(title="BIST Spot — Kişisel Tarama", docs_url=None, redoc_url=None)
+app = FastAPI(title="BIST Spot — Hibrit Tarama Motoru", docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 class AiRequest(BaseModel):
     question: str
     symbol: Optional[str] = None
+
+
+def safe_float(val: Any, digits: Optional[int] = None) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(f):
+        return None
+    return round(f, digits) if digits is not None else f
+
+
+# BIST 2026-2027 Resmî Tatil ve Yarım Gün (Arife / 28 Ekim) Takvimi
+BIST_HOLIDAYS = {
+    # 2026
+    "2026-01-01", "2026-03-20", "2026-03-21", "2026-03-22",
+    "2026-04-23", "2026-05-01", "2026-05-19",
+    "2026-05-27", "2026-05-28", "2026-05-29", "2026-05-30",
+    "2026-07-15", "2026-08-30", "2026-10-29",
+    # 2027
+    "2027-01-01", "2027-03-09", "2027-03-10", "2027-03-11",
+    "2027-04-23", "2027-05-01", "2027-05-16", "2027-05-17",
+    "2027-05-18", "2027-05-19", "2027-07-15", "2027-08-30", "2027-10-29",
+}
+BIST_HALF_DAYS = {
+    "2026-03-19", "2026-05-26", "2026-10-28",
+    "2027-03-08", "2027-05-15", "2027-10-28",
+}
+
+
+# Yahoo günlük mumlarında kesinleşme işareti yok. Gecikmeye karşı ek süre.
+CLOSE_GRACE = timedelta(minutes=20)
+
+
+def close_time(day):
+    half = day.isoformat() in BIST_HALF_DAYS
+    return datetime(day.year, day.month, day.day, 12 if half else 18,
+                    45 if half else 15, tzinfo=TR_TZ)
+
+
+def scan_phase(now):
+    session = get_session_state(now)
+    day = session["today"]
+    if session["code"] in ("CLOSED", "PRE_OPEN"):
+        day -= timedelta(days=1)
+        while day.weekday() >= 5 or day.isoformat() in BIST_HOLIDAYS:
+            day -= timedelta(days=1)
+    ready = now >= close_time(day) + CLOSE_GRACE
+    return session, (day, session["code"], ready)
+
+
+def get_session_state(now_tr: Optional[datetime] = None) -> Dict[str, Any]:
+    """BIST seans durumunu (Europe/Istanbul UTC+3 + resmî tatil / yarım gün) tespit eder."""
+    now = now_tr or datetime.now(TR_TZ)
+    d_str = now.strftime("%Y-%m-%d")
+    wd = now.weekday()  # 0=Pzt .. 4=Cum, 5=Cmt, 6=Paz
+    hm = now.hour * 60 + now.minute
+    if wd >= 5:
+        return {"code": "CLOSED", "isIntraday": False, "label": "Piyasa Kapalı (Hafta Sonu)", "today": now.date()}
+    if d_str in BIST_HOLIDAYS:
+        return {"code": "CLOSED", "isIntraday": False, "label": "Piyasa Kapalı (Resmî Tatil)", "today": now.date()}
+    end = close_time(now.date())
+    close_hm = end.hour * 60 + end.minute
+    if 9 * 60 + 55 <= hm < close_hm:
+        lbl = "Seans İçi · Yarım Gün (Geçici)" if d_str in BIST_HALF_DAYS else "Seans İçi (Geçici)"
+        return {"code": "INTRADAY", "isIntraday": True, "label": lbl, "today": now.date()}
+    if hm >= close_hm:
+        return {"code": "POST_CLOSE", "isIntraday": False, "label": "Kapanış Sonrası", "today": now.date()}
+    return {"code": "PRE_OPEN", "isIntraday": False, "label": "Seans Öncesi (Son Kapanış)", "today": now.date()}
 
 
 def _tv_stream_worker() -> None:
@@ -193,40 +271,47 @@ def _tv_stream_worker() -> None:
         _TV_STATE["authActive"] = False
         _TV_STATE["error"] = f"Giriş hatası: {exc}"
 
-    try:
-        stream = bp.TradingViewStream()
-        stream.connect()
-        _TV_STATE["connected"] = True
+    while True:
+        try:
+            stream = bp.TradingViewStream()
+            stream.connect()
+            _TV_STATE["connected"] = True
+            _TV_STATE["error"] = ""
 
-        def on_quote(symbol: str, quote: Dict[str, Any]) -> None:
-            sym = str(symbol).replace("BIST:", "").strip().upper()
-            if not sym or not isinstance(quote, dict):
-                return
-            last = quote.get("last")
-            if last is None:
-                return
-            with _TV_LOCK:
-                _TV_QUOTES[sym] = {
-                    "last": float(last),
-                    "change_percent": float(quote["change_percent"]) if quote.get("change_percent") is not None else None,
-                    "volume": float(quote["volume"]) if quote.get("volume") is not None else None,
-                }
-                _TV_STATE["lastQuoteAt"] = time.time()
+            def on_quote(symbol: str, quote: Dict[str, Any]) -> None:
+                sym = str(symbol).replace("BIST:", "").strip().upper()
+                if not sym or not isinstance(quote, dict):
+                    return
+                last = safe_float(quote.get("last"))
+                if last is None or last <= 0:
+                    return
+                now_ts = time.time()
+                with _TV_LOCK:
+                    _TV_QUOTES[sym] = {
+                        "last": last,
+                        "open": safe_float(quote.get("open")),
+                        "high": safe_float(quote.get("high")),
+                        "low": safe_float(quote.get("low")),
+                        "change_percent": safe_float(quote.get("change_percent")),
+                        "volume": safe_float(quote.get("volume")),
+                        "ts": now_ts,
+                    }
+                    _TV_STATE["lastQuoteAt"] = now_ts
 
-        stream.on_any_quote(on_quote)
-        for m in BIST_SYMBOLS:
-            try:
-                stream.subscribe(m["symbol"])
-            except Exception:
-                pass
-            time.sleep(0.05)
+            stream.on_any_quote(on_quote)
+            for m in BIST_SYMBOLS:
+                try:
+                    stream.subscribe(m["symbol"])
+                except Exception:
+                    pass
+                time.sleep(0.05)
 
-        while True:
-            time.sleep(30)
-    except Exception as exc:
-        _TV_STATE["connected"] = False
-        if not _TV_STATE["error"]:
+            while True:
+                time.sleep(30)
+        except Exception as exc:
+            _TV_STATE["connected"] = False
             _TV_STATE["error"] = f"Akış hatası: {exc}"
+            time.sleep(15)
 
 
 def ensure_tv_stream_started() -> None:
@@ -248,18 +333,9 @@ def check_pin(x_app_pin: Optional[str]) -> None:
         raise HTTPException(status_code=401, detail="Erişim şifresi hatalı.")
 
 
-def compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
-    delta = series.diff()
-    gain = delta.clip(lower=0.0)
-    loss = -delta.clip(upper=0.0)
-    avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
-    rs = avg_gain / avg_loss.replace(0, np.nan)
-    rsi = 100.0 - (100.0 / (1.0 + rs))
-    return rsi.fillna(50.0)
-
-
-def format_volume(v: float) -> str:
+def format_volume(v: Optional[float]) -> str:
+    if v is None or not math.isfinite(v) or v < 0:
+        return "—"
     if v >= 1_000_000_000:
         return f"{v / 1_000_000_000:.1f}B"
     if v >= 1_000_000:
@@ -269,7 +345,8 @@ def format_volume(v: float) -> str:
     return str(int(v))
 
 
-def normalize_df(df: pd.DataFrame) -> pd.DataFrame:
+def normalize_df(df: Optional[pd.DataFrame]) -> pd.DataFrame:
+    """OHLCV DataFrame'ini tarih sırasına dizer, tekrarları temizler ve bozuk satırları ayıklar."""
     if df is None or df.empty:
         return pd.DataFrame()
     df = df.copy()
@@ -278,60 +355,441 @@ def normalize_df(df: pd.DataFrame) -> pd.DataFrame:
     needed = ["Open", "High", "Low", "Close", "Volume"]
     if not all(col in df.columns for col in needed):
         return pd.DataFrame()
-    return df[needed].dropna().copy()
+    out = df[needed].copy()
+    for col in needed:
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+    out = out.dropna()
+    if out.empty:
+        return pd.DataFrame()
+
+    # Tarih indeksini normalize et (tzsiz gün bazlı)
+    idx = pd.to_datetime(out.index, errors="coerce")
+    valid_idx = ~idx.isna()
+    out = out.loc[valid_idx].copy()
+    idx = idx[valid_idx]
+    if getattr(idx, "tz", None) is not None:
+        idx = idx.tz_localize(None)
+    out.index = idx.normalize()
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+
+    # Geçersiz OHLC / negatif hacim / sıfır fiyat ayıklama
+    mask = (
+        (out["Close"] > 0)
+        & (out["Open"] > 0)
+        & (out["High"] > 0)
+        & (out["Low"] > 0)
+        & (out["High"] + EPS >= out["Low"])
+        & (out["Volume"] >= 0)
+    )
+    return out.loc[mask].copy()
 
 
-def analyze_symbol(meta: Dict[str, Any], df: pd.DataFrame) -> Optional[Dict[str, Any]]:
-    df = normalize_df(df)
-    if len(df) < 25:
+def compute_wilder_rsi(closes: pd.Series, period: int = 14) -> pd.Series:
+    """Wilder yöntemi: ilk `period` değişim SMA ile başlatılır, ardından Wilder düzleştirmesi uygulanır."""
+    n = len(closes)
+    result = np.full(n, np.nan, dtype=float)
+    if n <= period:
+        return pd.Series(result, index=closes.index)
+
+    vals = closes.to_numpy(dtype=float)
+    diffs = np.diff(vals)
+    gains = np.where(diffs > 0.0, diffs, 0.0)
+    losses = np.where(diffs < 0.0, -diffs, 0.0)
+
+    avg_gain = float(np.mean(gains[:period]))
+    avg_loss = float(np.mean(losses[:period]))
+
+    def _rsi_val(ag: float, al: float) -> float:
+        if al <= 0.0 and ag > 0.0:
+            return 100.0
+        if ag <= 0.0 and al > 0.0:
+            return 0.0
+        if ag <= 0.0 and al <= 0.0:
+            return 50.0
+        rs = ag / al
+        return 100.0 - (100.0 / (1.0 + rs))
+
+    result[period] = _rsi_val(avg_gain, avg_loss)
+    for i in range(period + 1, n):
+        g = gains[i - 1]
+        l = losses[i - 1]
+        avg_gain = (avg_gain * (period - 1) + g) / period
+        avg_loss = (avg_loss * (period - 1) + l) / period
+        result[i] = _rsi_val(avg_gain, avg_loss)
+
+    return pd.Series(result, index=closes.index)
+
+
+def compute_true_range_and_atr(df: pd.DataFrame, period: int = 14) -> Tuple[pd.Series, pd.Series]:
+    """True Range ve Wilder SMA-başlangıçlı ATR(14) serilerini döndürür."""
+    n = len(df)
+    tr_vals = np.full(n, np.nan, dtype=float)
+    atr_vals = np.full(n, np.nan, dtype=float)
+    if n == 0:
+        return pd.Series(tr_vals, index=df.index), pd.Series(atr_vals, index=df.index)
+
+    highs = df["High"].to_numpy(dtype=float)
+    lows = df["Low"].to_numpy(dtype=float)
+    closes = df["Close"].to_numpy(dtype=float)
+
+    tr_vals[0] = highs[0] - lows[0]
+    for i in range(1, n):
+        tr_vals[i] = max(
+            highs[i] - lows[i],
+            abs(highs[i] - closes[i - 1]),
+            abs(lows[i] - closes[i - 1]),
+        )
+
+    if n > period:
+        # İlk `period` geçerli TR (index 1..period; ilk bar prevClose olmadığı için index 1'den başlar)
+        atr = float(np.mean(tr_vals[1 : period + 1]))
+        atr_vals[period] = atr
+        for i in range(period + 1, n):
+            atr = (atr * (period - 1) + tr_vals[i]) / period
+            atr_vals[i] = atr
+
+    return pd.Series(tr_vals, index=df.index), pd.Series(atr_vals, index=df.index)
+
+
+def compute_close_power(high: float, low: float, close: float, prev_close: Optional[float]) -> Optional[float]:
+    """Mum kapanış gücü (0-100). Düz mumda (High == Low) önceki kapanışa göre yön kontrolü."""
+    if not (math.isfinite(high) and math.isfinite(low) and math.isfinite(close)):
+        return None
+    span = high - low
+    if span > EPS:
+        raw = 100.0 * (close - low) / span
+        return max(0.0, min(100.0, raw))
+    if prev_close is None or not math.isfinite(prev_close):
+        return None
+    if close > prev_close + EPS:
+        return 100.0
+    if close < prev_close - EPS:
+        return 0.0
+    return 50.0
+
+
+def compute_relative_strength(
+    stock_closes: pd.Series,
+    xu100_closes: Optional[pd.Series],
+    sessions: int,
+) -> Tuple[Optional[float], Optional[str]]:
+    """
+    Aynı işlem tarihlerine hizalanmış `sessions` seanslık (sessions+1 fiyat noktası) Göreceli Güç (RS).
+    Birim: yüzde puan (Hisse % - XU100 %). Eksik veride (None, None).
+    """
+    if xu100_closes is None or xu100_closes.empty or stock_closes.empty:
+        return None, None
+    common = pd.concat([stock_closes.rename("s"), xu100_closes.rename("b")], axis=1, join="inner").dropna()
+    if len(common) < sessions + 1:
+        return None, None
+    end_row = common.iloc[-1]
+    start_row = common.iloc[-(sessions + 1)]
+    if start_row["s"] <= 0 or start_row["b"] <= 0:
+        return None, None
+    stock_ret = (float(end_row["s"]) / float(start_row["s"]) - 1.0) * 100.0
+    bench_ret = (float(end_row["b"]) / float(start_row["b"]) - 1.0) * 100.0
+    rs_val = stock_ret - bench_ret
+    end_dt = common.index[-1]
+    dt_str = end_dt.strftime("%d.%m.%Y") if hasattr(end_dt, "strftime") else str(end_dt)[:10]
+    return safe_float(rs_val), dt_str
+
+
+def merge_live_bar(
+    df: pd.DataFrame,
+    live_quote: Optional[Dict[str, Any]],
+    session: Dict[str, Any],
+) -> Tuple[pd.DataFrame, bool, bool, bool]:
+    """
+    Canlı TradingView kotasyonunu yalnızca geçerli ve aynı seansa aitse günlük DataFrame ile birleştirir.
+    Dönüş: (birleşik_df, bar_is_intraday, tv_applied, has_full_ohlc)
+    """
+    if df.empty:
+        return df, False, False, False
+
+    today_ts = pd.Timestamp(session["today"])
+    last_bar_date = df.index[-1]
+    is_intraday = bool(session["isIntraday"])
+    tv_applied = False
+    has_full_ohlc = True
+
+    if not live_quote or not live_quote.get("last"):
+        bar_intraday = is_intraday and (last_bar_date == today_ts)
+        return df, bar_intraday, False, True
+
+    # Hafta sonu veya seans öncesinde eski kotasyonu yeni güne taşıma
+    if session["code"] in ("CLOSED", "PRE_OPEN"):
+        return df, False, False, True
+
+    # Kapanış sonrası bugünün kesinleşmiş Yahoo mumu zaten gelmişse ASLA eski TV kotasyonuyla ezme!
+    if session["code"] == "POST_CLOSE" and last_bar_date == today_ts:
+        return df, False, False, True
+
+    # Kotasyon güncellik kontrolü (seans içi en fazla 20 dk taze kotasyon kabul edilir)
+    q_ts = live_quote.get("ts") or 0.0
+    if q_ts > 0 and (time.time() - q_ts) > 20 * 60:
+        return df, is_intraday and (last_bar_date == today_ts), False, True
+
+    live_price = float(live_quote["last"])
+    live_open = safe_float(live_quote.get("open"))
+    live_high = safe_float(live_quote.get("high"))
+    live_low = safe_float(live_quote.get("low"))
+    live_vol = safe_float(live_quote.get("volume"))
+
+    out = df.copy()
+    if last_bar_date == today_ts and is_intraday:
+        # Seans içinde bugünün mumu zaten var: aynı günü güncelle (asla ikinci kez ekleme)
+        row_open = live_open if (live_open and live_open > 0) else float(out.iloc[-1]["Open"])
+        row_high = max(float(out.iloc[-1]["High"]), live_price, live_high or live_price)
+        row_low = min(float(out.iloc[-1]["Low"]), live_price, live_low or live_price)
+        row_vol = live_vol if (live_vol is not None and live_vol >= 0) else float(out.iloc[-1]["Volume"])
+        out.iloc[-1, out.columns.get_loc("Open")] = row_open
+        out.iloc[-1, out.columns.get_loc("High")] = row_high
+        out.iloc[-1, out.columns.get_loc("Low")] = row_low
+        out.iloc[-1, out.columns.get_loc("Close")] = live_price
+        out.iloc[-1, out.columns.get_loc("Volume")] = row_vol
+        tv_applied = True
+        has_full_ohlc = True
+        return out, is_intraday, tv_applied, has_full_ohlc
+
+    if last_bar_date < today_ts:
+        # Bugünün Yahoo mumu henüz oluşmamış: geçici bugünkü barı yalnızca seans içi / kapanış beklemede ekle
+        prev_close = float(out.iloc[-1]["Close"])
+        has_full_ohlc = bool(
+            live_open and live_open > 0
+            and live_high and live_high > 0
+            and live_low and live_low > 0
+            and live_high + EPS >= live_low
+        )
+        o_val = live_open if (live_open and live_open > 0) else prev_close
+        h_val = max(live_high or live_price, o_val, live_price)
+        l_val = min(live_low or live_price, o_val, live_price)
+        v_val = live_vol if (live_vol is not None and live_vol >= 0) else 0.0
+        new_row = pd.DataFrame(
+            [{"Open": o_val, "High": h_val, "Low": l_val, "Close": live_price, "Volume": v_val}],
+            index=[today_ts],
+        )
+        out = pd.concat([out, new_row])
+        tv_applied = True
+        # Kapanış sonrası Yahoo henüz bugünü vermediyse hâlâ kesinleşmemiş (bar_intraday=True) sayılır
+        return out, True, tv_applied, has_full_ohlc
+
+    return out, is_intraday, False, True
+
+
+def analyze_symbol(
+    meta: Dict[str, Any],
+    base_df: pd.DataFrame,
+    xu100_closes: Optional[pd.Series] = None,
+    live_quote: Optional[Dict[str, Any]] = None,
+    session: Optional[Dict[str, Any]] = None,
+    pending_day=None,
+    index_pending=False,
+) -> Optional[Dict[str, Any]]:
+    """Geçmiş ve canlı veriler için tek ortak tarama ve gösterge motoru."""
+    sess = session or get_session_state()
+    norm_df = normalize_df(base_df)
+    if len(norm_df) < 22:
         return None
 
-    df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
-    df["RSI14"] = compute_rsi(df["Close"], 14)
+    df, bar_is_intraday, tv_applied, has_full_ohlc = merge_live_bar(norm_df, live_quote, sess)
+    if len(df) < 22:
+        return None
+
+    waiting = pending_day is not None and not (sess["isIntraday"] and bar_is_intraday)
+    # Göstergeler
+    ema20_series = df["Close"].ewm(span=20, adjust=False).mean()
+    ema50_series = df["Close"].ewm(span=50, adjust=False).mean()
+    rsi_series = compute_wilder_rsi(df["Close"], 14)
+    tr_series, atr_series = compute_true_range_and_atr(df, 14)
 
     last = df.iloc[-1]
     prev = df.iloc[-2]
-
     price = float(last["Close"])
     prev_close = float(prev["Close"])
-    change_pct = ((price - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
+    if tv_applied and live_quote and live_quote.get("change_percent") is not None:
+        change_pct = float(live_quote["change_percent"])
+    else:
+        change_pct = ((price - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
 
-    prev20 = df.iloc[-21:-1] if len(df) >= 21 else df.iloc[:-1]
-    resistance = float(prev20["High"].max())
-    avg_vol20 = float(prev20["Volume"].mean()) if len(prev20) > 0 else 0.0
-    last_vol = float(last["Volume"])
-    rel_vol = (last_vol / avg_vol20) if avg_vol20 > 0 else 1.0
+    # Look-ahead korumalı önceki 20 tamamlanmış bar (mevcut bar HARİÇ)
+    prev20 = df.iloc[-21:-1]
+    resistance = safe_float(prev20["High"].max()) if len(prev20) >= 20 else None
+    avg_vol20 = safe_float(prev20["Volume"].mean()) if len(prev20) >= 20 else None
+    last_vol = safe_float(last["Volume"])
+    rel_vol = (last_vol / avg_vol20) if (avg_vol20 is not None and avg_vol20 > 0 and last_vol is not None and last_vol >= 0) else None
 
-    recent10 = df.iloc[-10:]
-    stop = float(recent10["Low"].min())
-    if stop >= price:
-        stop = price * 0.95
-    stop_pct = ((stop - price) / price * 100.0) if price > 0 else 0.0
+    # EMA20 / EMA50 (yetersiz veriyle trend onayı üretme)
+    ema20 = safe_float(ema20_series.iloc[-1]) if len(df) >= 20 else None
+    ema50 = safe_float(ema50_series.iloc[-1]) if len(df) >= 50 else None
+    rsi = safe_float(rsi_series.iloc[-1])
+    atr14 = safe_float(atr_series.iloc[-1])
 
+    # Volatilite daralması (TR5 < TR20) yalnızca tamamlanmış referans barları üzerinden
+    tr_prev20 = tr_series.iloc[-21:-1].dropna()
+    tr_prev5 = tr_series.iloc[-6:-1].dropna()
+    tr5 = safe_float(tr_prev5.mean()) if len(tr_prev5) == 5 else None
+    tr20 = safe_float(tr_prev20.mean()) if len(tr_prev20) == 20 else None
+    tr_contraction = ((tr5 / tr20) <= 0.85 + EPS) if (tr5 is not None and tr20 is not None and tr20 > 0) else False
+    tr_ratio = safe_float(tr5 / tr20, 2) if (tr5 is not None and tr20 is not None and tr20 > 0) else None
+
+    # Mum kapanış gücü (0-100)
+    close_power = compute_close_power(float(last["High"]), float(last["Low"]), price, prev_close) if has_full_ohlc else None
+
+    # Dirence mesafe (%)
+    dist_to_res = (100.0 * (resistance - price) / resistance) if (resistance is not None and resistance > 0) else None
+
+    # POC (son 60 günün en yüksek hacimli barının tipik fiyatı)
     recent60 = df.iloc[-60:]
     max_vol_row = recent60.loc[recent60["Volume"].idxmax()]
-    poc = float((max_vol_row["High"] + max_vol_row["Low"] + max_vol_row["Close"]) / 3.0)
+    poc = safe_float((max_vol_row["High"] + max_vol_row["Low"] + max_vol_row["Close"]) / 3.0)
 
-    ema50 = float(last["EMA50"])
-    rsi = float(last["RSI14"])
+    # Çift Teknik Risk Referansı (Ayrı ayrı — otomatik "en iyisi" iddiası yok)
+    atr_stop_raw = (price - 1.5 * atr14) if atr14 is not None else None
+    atr_stop = atr_stop_raw if (atr_stop_raw is not None and 0 < atr_stop_raw < price - EPS) else None
+    atr_stop_risk = (100.0 * (price - atr_stop) / price) if atr_stop is not None else None
 
-    dist_to_res = ((resistance - price) / resistance * 100.0) if resistance > 0 else 0.0
-    if price >= resistance:
-        badge_type = "KIRILIM"
-        badge_text = "AL Kırılım"
-        reason = f"20G direnç kırılımı · Hacim {rel_vol:.2f}x"
-    elif 0 < dist_to_res <= 3.5:
-        badge_type = "ADAY"
-        badge_text = f"Aday +{dist_to_res:.2f}%"
-        reason = f"Direnç ₺{resistance:.2f} · Hacim {rel_vol:.2f}x"
+    prev10 = df.iloc[-11:-1] if len(df) >= 11 else df.iloc[:-1]
+    struct_stop_raw = safe_float(prev10["Low"].min()) if len(prev10) >= 5 else None
+    struct_stop = struct_stop_raw if (struct_stop_raw is not None and 0 < struct_stop_raw < price - EPS) else None
+    struct_stop_risk = (100.0 * (price - struct_stop) / price) if struct_stop is not None else None
+
+    # Grafik çizgisi ve geriye dönük uyumluluk için birincil gösterim stopu (geçerli yapısal stop, yoksa ATR)
+    display_stop = struct_stop if struct_stop is not None else atr_stop
+    display_stop_pct = (-100.0 * (price - display_stop) / price) if display_stop is not None else None
+
+    # Göreceli Güç (RS60 ana liderlik + RS20 yakın dönem) — seans içindeyken bugünün tamamlanmamış barı hariç tutulur
+    today_ts = pd.Timestamp(sess["today"])
+    if sess["isIntraday"] or waiting or index_pending:
+        today_ts = pd.Timestamp(pending_day or sess.get("targetDay", sess["today"]))
+        completed_closes = norm_df.loc[norm_df.index < today_ts, "Close"]
+        completed_xu100 = xu100_closes.loc[xu100_closes.index < today_ts] if xu100_closes is not None else None
+    else:
+        completed_closes = norm_df["Close"]
+        completed_xu100 = xu100_closes
+    rs60, rs60_date = compute_relative_strength(completed_closes, completed_xu100, 60)
+    rs20, rs20_date = compute_relative_strength(completed_closes, completed_xu100, 20)
+    rs_date = rs60_date or rs20_date
+
+    # 4 Kapı Kontrolü (geçti: "pass", kaldı: "fail", seans içi bekliyor: "pending", veri yok: "na")
+    # Gerçek kırılım: dirence dokunmak (eşitlik) değil, direncin üstüne geçmek gerekir
+    gate_res = "na" if resistance is None else ("pass" if price > resistance + EPS else "fail")
+
+    if bar_is_intraday:
+        if rel_vol is not None and rel_vol + EPS >= 1.5:
+            gate_vol = "pass"
+        else:
+            gate_vol = "pending"
+    else:
+        if rel_vol is None:
+            gate_vol = "na"
+        else:
+            gate_vol = "pass" if rel_vol + EPS >= 1.5 else "fail"
+
+    price_above_ema50 = (price > ema50 + EPS) if ema50 is not None else None
+    ema20_above_ema50 = (ema20 > ema50 + EPS) if (ema20 is not None and ema50 is not None) else None
+    if price_above_ema50 is None or ema20_above_ema50 is None:
+        gate_trend = "na"
+    elif price_above_ema50 and ema20_above_ema50:
+        gate_trend = "pass"
+    else:
+        gate_trend = "fail"
+
+    rsi_ok = (rsi + EPS >= 52.0) if rsi is not None else None
+    rsi_high_warn = bool(rsi is not None and rsi > 78.0 + EPS)
+    if bar_is_intraday:
+        cp_state = "pending"
+    elif close_power is None:
+        cp_state = "na"
+    else:
+        cp_state = "pass" if close_power + EPS >= 65.0 else "fail"
+
+    if rsi_ok is None:
+        gate_mom = "na"
+    elif not rsi_ok:
+        gate_mom = "fail"
+    elif cp_state == "fail":
+        gate_mom = "fail"
+    elif cp_state == "pending":
+        gate_mom = "pending"
+    elif cp_state == "na":
+        gate_mom = "na"
+    else:
+        gate_mom = "pass"
+
+    # 5 Sınıflı Hibrit Sınıflandırma
+    trap_risk = False
+    trap_reasons: List[str] = []
+
+    if waiting:
+        badge_type = "IZLE"
+        badge_text = "Kapanış Bekleniyor"
+        reason = f"{pending_day:%d.%m.%Y} kapanışı doğrulanamadı · Son mum {df.index[-1]:%d.%m.%Y}"
+        gate_res = gate_vol = gate_trend = gate_mom = cp_state = "pending"
+        price_above_ema50 = ema20_above_ema50 = rsi_ok = None
+    elif gate_res == "pass":
+        if not bar_is_intraday and gate_vol == "pass" and gate_trend == "pass" and gate_mom == "pass":
+            badge_type = "KIRILIM"
+            badge_text = "Onaylı Kırılım"
+            reason = f"Kapanış onayı · 20G direnç üstü · Hacim {rel_vol:.2f}x"
+        elif bar_is_intraday and gate_trend == "pass" and rsi_ok is True:
+            badge_type = "GECICI_KIRILIM"
+            badge_text = "Geçici Kırılım"
+            vol_note = f"Hacim {rel_vol:.2f}x" if rel_vol is not None else "Hacim bekleniyor"
+            reason = f"Seans içi direnç üstü · Kapanış onayı bekleniyor · {vol_note}"
+        else:
+            badge_type = "ZAYIF_KIRILIM"
+            badge_text = "Tuzak Riski"
+            trap_risk = True
+            if gate_vol == "fail":
+                trap_reasons.append(f"Hacim yetersiz ({rel_vol:.2f}x < 1.50x)")
+            elif gate_vol == "na":
+                trap_reasons.append("Hacim verisi doğrulanamadı")
+            if gate_trend == "fail":
+                if not price_above_ema50:
+                    trap_reasons.append("Fiyat EMA50 altında")
+                if not ema20_above_ema50:
+                    trap_reasons.append("EMA20, EMA50 altında")
+            elif gate_trend == "na":
+                trap_reasons.append("EMA50 için yeterli geçmiş veri yok")
+            if rsi_ok is False:
+                trap_reasons.append(f"RSI zayıf ({rsi:.1f} < 52)")
+            elif rsi_ok is None:
+                trap_reasons.append("RSI hesaplanamadı")
+            if cp_state == "fail" and close_power is not None:
+                trap_reasons.append(f"Zayıf kapanış / üst fitil (%{close_power:.0f} < %65)")
+            elif cp_state == "na":
+                trap_reasons.append("Mum gücü doğrulanamadı")
+            reason = " · ".join(trap_reasons[:2]) if trap_reasons else "Onay şartları eksik"
+    elif (
+        dist_to_res is not None
+        and (0.1 - EPS <= dist_to_res <= 3.5 + EPS)
+        and price_above_ema50 is True
+        and tr_contraction
+    ):
+        badge_type = "SIKISMA"
+        badge_text = f"Sıkışma +{dist_to_res:.1f}%"
+        ratio_txt = f"{tr_ratio:.2f}x" if tr_ratio is not None else "daraldı"
+        reason = f"Dirence %{dist_to_res:.2f} · Volatilite daraldı (TR5/TR20: {ratio_txt})"
     else:
         badge_type = "IZLE"
-        badge_text = f"Direnç -{dist_to_res:.1f}%"
-        reason = f"EMA50 ₺{ema50:.2f} · Hacim {rel_vol:.2f}x"
+        if dist_to_res is not None:
+            badge_text = f"Direnç -{dist_to_res:.1f}%"
+        else:
+            badge_text = "Veri Yetersiz"
+        ema_txt = f"EMA50 ₺{ema50:.2f}" if ema50 is not None else "EMA50 —"
+        vol_txt = f"Hacim {rel_vol:.2f}x" if rel_vol is not None else "Hacim —"
+        reason = f"{ema_txt} · {vol_txt}"
 
+    # Geçen kapı sayacı (şeffaf 0..4 — sahte kalite puanı değil)
+    gate_list = [gate_res, gate_vol, gate_trend, gate_mom]
+    gates_passed = sum(1 for g in gate_list if g == "pass")
+    gates_pending = sum(1 for g in gate_list if g == "pending")
+
+    # Son 90 mum
     tail = df.iloc[-90:]
+    ema50_tail = ema50_series.iloc[-90:]
     candles = []
-    for idx, row in tail.iterrows():
+    for (idx, row), e50 in zip(tail.iterrows(), ema50_tail):
         dt_str = idx.strftime("%d.%m") if hasattr(idx, "strftime") else str(idx)[:10]
         candles.append({
             "date": dt_str,
@@ -340,8 +798,10 @@ def analyze_symbol(meta: Dict[str, Any], df: pd.DataFrame) -> Optional[Dict[str,
             "low": round(float(row["Low"]), 2),
             "close": round(float(row["Close"]), 2),
             "volume": int(float(row["Volume"])),
-            "ema50": round(float(row["EMA50"]), 2),
+            "ema50": round(float(e50), 2) if math.isfinite(float(e50)) else round(float(row["Close"]), 2),
         })
+
+    last_bar_date_str = df.index[-1].strftime("%d.%m.%Y") if hasattr(df.index[-1], "strftime") else str(df.index[-1])[:10]
 
     return {
         "symbol": meta["symbol"],
@@ -352,24 +812,78 @@ def analyze_symbol(meta: Dict[str, Any], df: pd.DataFrame) -> Optional[Dict[str,
         "changePct": round(change_pct, 2),
         "badgeType": badge_type,
         "badgeText": badge_text,
+        "trapRisk": trap_risk,
+        "trapReasons": trap_reasons,
         "reason": reason,
-        "relVol": round(rel_vol, 2),
-        "stop": round(stop, 2),
-        "stopPct": round(stop_pct, 2),
-        "resistance": round(resistance, 2),
-        "poc": round(poc, 2),
-        "ema50": round(ema50, 2),
-        "rsi": round(rsi, 1),
+        "isIntraday": bar_is_intraday and not waiting,
+        "barDate": last_bar_date_str,
+        "closePending": waiting,
+        "tvApplied": tv_applied,
+        "gates": {
+            "resistance": gate_res,
+            "volume": gate_vol,
+            "trend": gate_trend,
+            "momentum": gate_mom,
+            "priceAboveEma50": price_above_ema50,
+            "ema20AboveEma50": ema20_above_ema50,
+            "rsiOk": rsi_ok,
+            "closePowerState": cp_state,
+        },
+        "gatesPassed": gates_passed,
+        "gatesPending": gates_pending,
+        "rsiHighWarning": rsi_high_warn,
+        "relVol": safe_float(rel_vol, 2),
+        "volFilterPass": bool(not waiting and rel_vol is not None and rel_vol + EPS >= 1.5),
+        "rsFilterPass": bool(rs60 is not None and rs60 > EPS),
+        "distToRes": safe_float(dist_to_res, 2),
+        "resistance": safe_float(resistance, 2),
+        "poc": safe_float(poc, 2),
+        "ema20": safe_float(ema20, 2),
+        "ema50": safe_float(ema50, 2),
+        "rsi": safe_float(rsi, 1),
+        "atr14": safe_float(atr14, 2),
+        "closePower": safe_float(close_power, 1),
+        "tr5": safe_float(tr5, 2),
+        "tr20": safe_float(tr20, 2),
+        "trRatio": tr_ratio,
+        "rs60": safe_float(rs60, 1),
+        "rs20": safe_float(rs20, 1),
+        "rsDate": rs_date,
+        "structStop": safe_float(struct_stop, 2),
+        "structStopRisk": safe_float(struct_stop_risk, 2),
+        "atrStop": safe_float(atr_stop, 2),
+        "atrStopRisk": safe_float(atr_stop_risk, 2),
+        "stop": safe_float(display_stop, 2),
+        "stopPct": safe_float(display_stop_pct, 2),
         "volumeText": format_volume(last_vol),
         "candles": candles,
     }
 
 
-def fetch_base_history() -> Tuple[List[Dict[str, Any]], List[str]]:
-    results: List[Dict[str, Any]] = []
+def fetch_base_history() -> Tuple[Dict[str, pd.DataFrame], Optional[pd.Series], List[str]]:
+    dfs: Dict[str, pd.DataFrame] = {}
     errors: List[str] = []
-    batch_size = 50
+    xu100_closes: Optional[pd.Series] = None
 
+    # 1) BIST 100 endeks verisini tek seferde çek
+    try:
+        idx_raw = yf.download(
+            tickers="XU100.IS",
+            period="6mo",
+            interval="1d",
+            auto_adjust=True,
+            progress=False,
+        )
+        idx_norm = normalize_df(idx_raw)
+        if not idx_norm.empty:
+            xu100_closes = idx_norm["Close"]
+        else:
+            errors.append("XU100.IS endeks verisi boş döndü")
+    except Exception as exc:
+        errors.append(f"XU100.IS: {exc}")
+
+    # 2) 100 hisseyi 50'şerlik iki grupta hızlı çek
+    batch_size = 50
     for start in range(0, len(BIST_SYMBOLS), batch_size):
         chunk = BIST_SYMBOLS[start : start + batch_size]
         tickers = [m["ticker"] for m in chunk]
@@ -396,27 +910,78 @@ def fetch_base_history() -> Tuple[List[Dict[str, Any]], List[str]]:
                         sub_df = raw[t]
                     elif len(tickers) == 1:
                         sub_df = raw
-                item = analyze_symbol(meta, sub_df) if sub_df is not None else None
-                if item:
-                    results.append(item)
+                norm = normalize_df(sub_df)
+                if len(norm) >= 22:
+                    dfs[meta["symbol"]] = norm
+                else:
+                    errors.append(f"{meta['symbol']}: Yetersiz geçmiş veri")
             except Exception as exc:
                 errors.append(f"{meta['symbol']}: {exc}")
 
-    return results, errors
+    return dfs, xu100_closes, errors
+
+
+def sort_stocks(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """5 sınıfa göre şeffaf ve deterministik sıralama (çifte sayan yapay puan yok)."""
+    priority = {
+        "KIRILIM": 0,
+        "GECICI_KIRILIM": 1,
+        "SIKISMA": 2,
+        "ZAYIF_KIRILIM": 3,
+        "IZLE": 4,
+    }
+
+    def _key(x: Dict[str, Any]) -> Tuple[Any, ...]:
+        bt = x["badgeType"]
+        p = priority.get(bt, 9)
+        rs60 = x["rs60"] if x["rs60"] is not None else -9999.0
+        rvol = x["relVol"] if x["relVol"] is not None else -1.0
+        if bt in ("KIRILIM", "GECICI_KIRILIM", "ZAYIF_KIRILIM"):
+            return (p, -x["gatesPassed"], -rvol, -rs60, x["symbol"])
+        if bt == "SIKISMA":
+            tr_r = x["trRatio"] if x["trRatio"] is not None else 9.99
+            dist = x["distToRes"] if x["distToRes"] is not None else 99.0
+            return (p, tr_r, dist, -rs60, x["symbol"])
+        return (p, -rs60, -x["changePct"], x["symbol"])
+
+    return sorted(items, key=_key)
 
 
 def build_payload(force: int = 0) -> Dict[str, Any]:
     ensure_tv_stream_started()
 
-    now = time.time()
     with _BASE_LOCK:
-        if force or not _BASE_CACHE["stocks"] or (now - _BASE_CACHE["ts"]) >= BASE_CACHE_TTL:
-            stocks, errors = fetch_base_history()
-            if stocks:
-                _BASE_CACHE["ts"] = now
-                _BASE_CACHE["stocks"] = stocks
-                _BASE_CACHE["errors"] = errors
-        base_stocks = _BASE_CACHE["stocks"]
+        # İndirme kapanış sınırını aşarsa eski aşamanın verisini onaylama.
+        for attempt in range(2):
+            now = datetime.now(TR_TZ)
+            sess, phase = scan_phase(now)
+            age = now.timestamp() - _BASE_CACHE["ts"]
+            ttl = 120 if _BASE_CACHE.get("retry") else BASE_CACHE_TTL
+            if not force and _BASE_CACHE.get("phase") == phase and 0 <= age < ttl:
+                break
+            try:
+                dfs, index, errors = fetch_base_history()
+            except Exception as exc:
+                dfs, index, errors = {}, None, [f"Güncelleme başarısız: {exc}"]
+            day, mode, ready = phase
+            # Önceki kayıtlar yalnızca görüntüleme için saklanır.
+            current = {sym for sym, frame in dfs.items()
+                       if not frame.empty and frame.index[-1].date() == day}
+            index_ok = index is not None and not index.empty and index.index[-1].date() == day
+            retry = not dfs or (ready and (len(current) < len(BIST_SYMBOLS) or not index_ok))
+            _BASE_CACHE.update(ts=now.timestamp(), phase=phase, retry=retry,
+                               dfs={**_BASE_CACHE["dfs"], **dfs}, current=current,
+                               xu100=index, index_ok=index_ok, errors=errors)
+            sess, phase = scan_phase(datetime.now(TR_TZ))
+            if phase == _BASE_CACHE["phase"]:
+                break
+        target, mode, ready = phase
+        sess["targetDay"] = target
+        eligible = ready and phase == _BASE_CACHE["phase"]
+        valid = _BASE_CACHE["current"] if eligible else set()
+        index_pending = not (eligible and _BASE_CACHE["index_ok"])
+        cached_dfs = dict(_BASE_CACHE["dfs"])
+        xu100_closes = _BASE_CACHE["xu100"]
         errors = list(_BASE_CACHE["errors"])
 
     with _TV_LOCK:
@@ -424,32 +989,25 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
 
     merged: List[Dict[str, Any]] = []
     tv_applied = 0
-    for st in base_stocks:
-        item = dict(st)
-        q = tv_quotes.get(item["symbol"])
-        if q and q.get("last"):
-            tv_applied += 1
-            live_price = round(float(q["last"]), 2)
-            item["price"] = live_price
-            if q.get("change_percent") is not None:
-                item["changePct"] = round(float(q["change_percent"]), 2)
-            if q.get("volume") is not None and q["volume"] > 0:
-                item["volumeText"] = format_volume(float(q["volume"]))
-            res = item["resistance"]
-            dist_to_res = ((res - live_price) / res * 100.0) if res > 0 else 0.0
-            if live_price >= res:
-                item["badgeType"] = "KIRILIM"
-                item["badgeText"] = "AL Kırılım"
-            elif 0 < dist_to_res <= 3.5:
-                item["badgeType"] = "ADAY"
-                item["badgeText"] = f"Aday +{dist_to_res:.2f}%"
-            else:
-                item["badgeType"] = "IZLE"
-                item["badgeText"] = f"Direnç -{dist_to_res:.1f}%"
-        merged.append(item)
+    for meta in BIST_SYMBOLS:
+        base_df = cached_dfs.get(meta["symbol"])
+        if base_df is None:
+            continue
+        item = analyze_symbol(
+            meta=meta,
+            base_df=base_df,
+            xu100_closes=xu100_closes,
+            live_quote=tv_quotes.get(meta["symbol"]),
+            session=sess,
+            pending_day=None if meta["symbol"] in valid else target,
+            index_pending=index_pending,
+        )
+        if item:
+            if item["tvApplied"]:
+                tv_applied += 1
+            merged.append(item)
 
-    priority = {"KIRILIM": 0, "ADAY": 1, "IZLE": 2}
-    merged.sort(key=lambda x: (priority.get(x["badgeType"], 9), -x["changePct"]))
+    merged = sort_stocks(merged)
 
     up_count = sum(1 for r in merged if r["changePct"] >= 0)
     down_count = len(merged) - up_count
@@ -469,16 +1027,20 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
     sectors.sort(key=lambda s: -s["pct"])
 
     if tv_applied > 0 and _TV_STATE["authActive"]:
-        source_note = f"TradingView Canlı ({tv_applied}) · BIST {len(merged)}"
+        source_note = f"TradingView Canlı ({tv_applied}) · {sess['label']}"
     elif tv_applied > 0:
-        source_note = f"TradingView Akış ({tv_applied}) · BIST {len(merged)}"
+        source_note = f"TradingView Akış ({tv_applied}) · {sess['label']}"
     else:
-        source_note = f"Yahoo Finance · BIST {len(merged)} hisse"
+        source_note = f"Günlük Veri ({len(merged)}) · {sess['label']}"
 
+    if not sess["isIntraday"] and (not merged or any(row["closePending"] for row in merged)):
+        source_note += " · Kapanış Bekleniyor"
     now_tr = datetime.now(TR_TZ)
     return {
         "updatedAt": now_tr.strftime("%H:%M"),
         "updatedDate": now_tr.strftime("%d.%m.%Y"),
+        "sessionMode": sess["code"],
+        "sessionLabel": sess["label"],
         "sourceNote": source_note,
         "stocks": merged,
         "pulse": {
@@ -525,7 +1087,6 @@ def fetch_kap_for_symbol(symbol: str, limit: int = 12) -> List[Dict[str, Any]]:
             rows = [r for r in news[:limit] if isinstance(r, dict)]
 
         for row in rows:
-            # Sütun adlarını esnek biçimde eşle
             norm = {str(k).strip().lower(): v for k, v in row.items()}
             title = str(
                 norm.get("title")
@@ -572,7 +1133,7 @@ def call_gemini(prompt: str) -> Tuple[Optional[str], str]:
     models = ["gemini-2.5-flash", "gemini-2.0-flash"]
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 600},
+        "generationConfig": {"temperature": 0.35, "maxOutputTokens": 650},
     }
 
     last_err = ""
@@ -608,8 +1169,8 @@ def serve_manifest() -> JSONResponse:
         "short_name": "BIST Spot",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#0a0d12",
-        "theme_color": "#0a0d12",
+        "background_color": "#07080a",
+        "theme_color": "#07080a",
         "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
     })
 
@@ -618,10 +1179,10 @@ def serve_manifest() -> JSONResponse:
 def serve_icon() -> Response:
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">'
-        '<rect width="180" height="180" rx="40" fill="#0a0d12"/>'
-        '<rect x="10" y="10" width="160" height="160" rx="32" fill="none" stroke="#dfc073" stroke-width="4" opacity="0.5"/>'
-        '<polyline points="36,122 72,88 100,106 144,54" fill="none" stroke="#dfc073" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<polyline points="118,54 144,54 144,80" fill="none" stroke="#dfc073" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<rect width="180" height="180" rx="18" fill="#07080a"/>'
+        '<rect x="10" y="10" width="160" height="160" rx="12" fill="none" stroke="#d6b25e" stroke-width="4" opacity="0.6"/>'
+        '<polyline points="36,122 72,88 100,106 144,54" fill="none" stroke="#d6b25e" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter"/>'
+        '<polyline points="118,54 144,54 144,80" fill="none" stroke="#d6b25e" stroke-width="11" stroke-linecap="square" stroke-linejoin="miter"/>'
         '</svg>'
     )
     return Response(content=svg, media_type="image/svg+xml")
@@ -636,8 +1197,16 @@ def auth_status() -> JSONResponse:
 def api_status() -> JSONResponse:
     with _TV_LOCK:
         tv_count = len(_TV_QUOTES)
+    with _BASE_LOCK:
+        cached_count = len(_BASE_CACHE["dfs"])
+        has_xu100 = _BASE_CACHE["xu100"] is not None
+    sess = get_session_state()
     return JSONResponse({
-        "stocksCached": len(_BASE_CACHE["stocks"]),
+        "version": "hibrit-v3",
+        "commit": os.getenv("RENDER_GIT_COMMIT", "")[:12],
+        "stocksCached": cached_count,
+        "xu100Loaded": has_xu100,
+        "sessionMode": sess["code"],
         "tvAuthActive": _TV_STATE["authActive"],
         "tvConnected": _TV_STATE["connected"],
         "tvQuotes": tv_count,
@@ -679,7 +1248,6 @@ def api_ai(
     payload = build_payload(force=0)
     stocks = payload.get("stocks") or []
 
-    # Soruda veya seçili parametrede hisse kodu bul
     target_sym = (req.symbol or "").strip().upper()
     q_up = question.upper()
     for s in stocks:
@@ -689,38 +1257,47 @@ def api_ai(
 
     target_stock = next((s for s in stocks if s["symbol"] == target_sym), None)
 
-    # Bağlamı hazırla
+    def _v(val: Any, suffix: str = "") -> str:
+        return f"{val}{suffix}" if val is not None else "Veri yetersiz"
+
     context_lines = [
-        f"Tarih/Saat: {payload['updatedDate']} {payload['updatedAt']}",
+        f"Tarih/Saat: {payload['updatedDate']} {payload['updatedAt']} ({payload['sessionLabel']})",
         f"BIST 100 Tarama Nabzı: %{payload['pulse']['pct']} ({payload['pulse']['label']}, {payload['pulse']['up']} yükselen / {payload['pulse']['down']} düşen)",
     ]
 
     if target_stock:
         kap_items = fetch_kap_for_symbol(target_stock["symbol"], limit=3)
         kap_text = "\n".join([f"- [{k['date']}] {k['title']}" for k in kap_items]) if kap_items else "Son KAP bildirimi çekilemedi."
+        traps = ", ".join(target_stock["trapReasons"]) if target_stock["trapReasons"] else "Yok"
+        high_mom = "Evet (RSI > 78 yüksek momentum uyarısı)" if target_stock["rsiHighWarning"] else "Hayır"
         context_lines.append(
             f"\nSeçili Hisse: {target_stock['symbol']} ({target_stock['name']} · {target_stock['sector']})\n"
-            f"- Fiyat: ₺{target_stock['price']} ({target_stock['changePct']:+.2f}%)\n"
-            f"- Durum: {target_stock['badgeText']} ({target_stock['reason']})\n"
-            f"- 20G Direnç: ₺{target_stock['resistance']} | Teknik Stop: ₺{target_stock['stop']} ({target_stock['stopPct']:.2f}%)\n"
-            f"- POC: ₺{target_stock['poc']} | EMA50: ₺{target_stock['ema50']} | RSI(14): {target_stock['rsi']}\n"
-            f"- Hacim: {target_stock['volumeText']} ({target_stock['relVol']:.2f}x)\n"
+            f"- Fiyat: ₺{target_stock['price']} ({target_stock['changePct']:+.2f}%) · Bar Tarihi: {target_stock['barDate']} ({'Kapanış Bekleniyor' if target_stock['closePending'] else 'Seans İçi Geçici' if target_stock['isIntraday'] else 'Günlük kapanış'})\n"
+            f"- Sınıf: {target_stock['badgeText']} ({target_stock['reason']}) · Onay Kapıları: {target_stock['gatesPassed']}/4\n"
+            f"- Tuzak / Eksik Şartlar: {traps}\n"
+            f"- 20G Direnç: ₺{_v(target_stock['resistance'])} | POC: ₺{_v(target_stock['poc'])}\n"
+            f"- EMA20: ₺{_v(target_stock['ema20'])} | EMA50: ₺{_v(target_stock['ema50'])} | RSI(14): {_v(target_stock['rsi'])} | Yüksek Momentum: {high_mom}\n"
+            f"- Hacim: {target_stock['volumeText']} (RVOL: {_v(target_stock['relVol'], 'x')}) | Mum Gücü: %{_v(target_stock['closePower'])}\n"
+            f"- Volatilite (TR5/TR20): {_v(target_stock['tr5'])} / {_v(target_stock['tr20'])} (Oran: {_v(target_stock['trRatio'], 'x')})\n"
+            f"- Endekse Göre Güç (XU100, {target_stock['rsDate'] or '—'}): RS60={_v(target_stock['rs60'], ' puan')} · RS20={_v(target_stock['rs20'], ' puan')}\n"
+            f"- Teknik Risk Referansları: Yapısal 10G Dip=₺{_v(target_stock['structStop'])} (-%{_v(target_stock['structStopRisk'])}) | 1.5xATR14=₺{_v(target_stock['atrStop'])} (-%{_v(target_stock['atrStopRisk'])})\n"
             f"- Son KAP Başlıkları:\n{kap_text}"
         )
     else:
-        breakouts = [s["symbol"] for s in stocks if s["badgeType"] == "KIRILIM"][:8]
-        candidates = [s["symbol"] for s in stocks if s["badgeType"] == "ADAY"][:8]
-        top_vol = [f"{s['symbol']} ({s['relVol']}x, {s['changePct']:+.2f}%)" for s in sorted(stocks, key=lambda x: -x["relVol"])[:6]]
+        confirmed = [s["symbol"] for s in stocks if s["badgeType"] == "KIRILIM"][:8]
+        provisional = [s["symbol"] for s in stocks if s["badgeType"] == "GECICI_KIRILIM"][:8]
+        squeeze = [s["symbol"] for s in stocks if s["badgeType"] == "SIKISMA"][:8]
         context_lines.append(
-            f"- Kırılım hisseleri: {', '.join(breakouts) if breakouts else 'Yok'}\n"
-            f"- Aday hisseler: {', '.join(candidates) if candidates else 'Yok'}\n"
-            f"- En yüksek göreceli hacimler: {', '.join(top_vol)}"
+            f"- Onaylı Kırılım: {', '.join(confirmed) if confirmed else 'Yok'}\n"
+            f"- Geçici Kırılım (Seans İçi): {', '.join(provisional) if provisional else 'Yok'}\n"
+            f"- Sıkışma Adayları: {', '.join(squeeze) if squeeze else 'Yok'}"
         )
 
     prompt = (
         "Sen kişisel bir Borsa İstanbul (BIST) teknik tarama asistanısın. "
-        "Sadece aşağıda verilen gerçek verilere dayanarak sade, anlaşılır ve kısa Türkçe yanıt ver (en fazla 6-8 satır, madde işaretli olabilir). "
-        "Veride olmayan rakam uydurma. Kesin al/sat tavsiyesi verme; sonunda tek kısa cümleyle bilgilendirme amaçlı olduğunu belirt.\n\n"
+        "Sadece aşağıda verilen gerçek verilere dayanarak sade, dürüst ve kısa Türkçe yanıt ver (en fazla 6-8 satır). "
+        "'Kapanış Bekleniyor', 'Veri yetersiz' yazan veya seans içi geçici olan değerleri kesinleşmiş gibi yorumlama, rakam uydurma. "
+        "Kesin al/sat tavsiyesi verme; sonunda tek kısa cümleyle bilgilendirme amaçlı olduğunu belirt.\n\n"
         + "\n".join(context_lines)
         + f"\n\nKullanıcı sorusu: {question}"
     )
@@ -729,14 +1306,14 @@ def api_ai(
     if ai_text:
         return JSONResponse({"answer": ai_text, "mode": "gemini"})
 
-    # GEMINI_API_KEY yoksa veya hata olursa yerel özet dön
     if target_stock:
         fallback = (
             f"{target_stock['symbol']} ({target_stock['name']}) — Teknik Özet:\n"
             f"• Fiyat: ₺{target_stock['price']} ({target_stock['changePct']:+.2f}%)\n"
             f"• Durum: {target_stock['badgeText']} ({target_stock['reason']})\n"
-            f"• Direnç: ₺{target_stock['resistance']} · Stop: ₺{target_stock['stop']} ({target_stock['stopPct']:.2f}%)\n"
-            f"• EMA50: ₺{target_stock['ema50']} · RSI(14): {target_stock['rsi']} · Hacim: {target_stock['relVol']:.2f}x"
+            f"• Direnç: ₺{_v(target_stock['resistance'])} · EMA20/50: ₺{_v(target_stock['ema20'])} / ₺{_v(target_stock['ema50'])}\n"
+            f"• RSI(14): {_v(target_stock['rsi'])} · Hacim: {_v(target_stock['relVol'], 'x')} · RS60: {_v(target_stock['rs60'])}\n"
+            f"• Risk Referansları: 10G Dip ₺{_v(target_stock['structStop'])} | ATR Stop ₺{_v(target_stock['atrStop'])}"
         )
     else:
         fallback = "Listeden bir hisse kodu yazabilir veya grafikteki 'YZ'ye Sor' düğmesine basabilirsin."
