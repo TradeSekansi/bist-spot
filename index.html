@@ -17,7 +17,7 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; height: 100%;
-      background: #05070a; color: #f3f4f6;
+      background: #0a0d12; color: #f3f4f6;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
     }
@@ -35,7 +35,7 @@
     .fade-in { animation: fadeSlide 0.16s ease-out; }
   </style>
 </head>
-<body class="flex items-center justify-center bg-[#05070a]">
+<body class="flex items-center justify-center bg-[#0a0d12]">
   <div id="appShell" class="relative w-full max-w-[440px] h-[100dvh] flex flex-col bg-[#0a0d12] sm:border-x sm:border-white/10 shadow-2xl overflow-hidden">
 
     <!-- Optional Personal PIN Lock Screen -->
@@ -51,10 +51,10 @@
     </div>
 
     <!-- Toast Feedback -->
-    <div id="toast" class="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-[#1a222e] border border-[#dfc073]/40 text-xs font-medium text-white shadow-xl opacity-0 transition-opacity duration-200"></div>
+    <div id="toast" style="top: calc(env(safe-area-inset-top) + 12px);" class="pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-[#1a222e] border border-[#dfc073]/40 text-xs font-medium text-white shadow-xl opacity-0 transition-opacity duration-200"></div>
 
     <!-- TOP BAR -->
-    <header class="shrink-0 bg-[#0a0d12] border-b border-white/[0.06]">
+    <header class="shrink-0 bg-[#0a0d12] border-b border-white/[0.06]" style="padding-top: env(safe-area-inset-top);">
       <div class="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h1 id="headerTitle" class="text-[17px] font-bold tracking-tight text-white leading-tight truncate">BIST Spot</h1>
@@ -228,7 +228,7 @@
     </main>
 
     <!-- BOTTOM NAV -->
-    <nav class="shrink-0 grid grid-cols-4 border-t border-white/[0.08] bg-[#0a0d12] px-2 pt-1.5 pb-2.5">
+    <nav class="shrink-0 grid grid-cols-4 border-t border-white/[0.08] bg-[#0a0d12] px-2 pt-1.5" style="padding-bottom: max(10px, env(safe-area-inset-bottom));">
       <button type="button" data-tab="bist" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-[#ecd189] relative cursor-pointer">
         <span class="nav-indicator absolute -top-1.5 w-7 h-0.5 rounded-full bg-[#ecd189]"></span>
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
