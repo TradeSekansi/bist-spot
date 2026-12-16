@@ -1,6 +1,7 @@
 import logging
 from fastapi.staticfiles import StaticFiles
 import universe
+import pivot_breakout
 import market_data as md
 import fundamentals
 import math
@@ -870,6 +871,7 @@ def analyze_symbol(
         })
 
     last_bar_date_str = df.index[-1].strftime("%d.%m.%Y") if hasattr(df.index[-1], "strftime") else str(df.index[-1])[:10]
+    pb_summary, pb_chart = pivot_breakout.analyze_df(df, last_bar_confirmed=not (waiting or bar_is_intraday), chart_bars=90)
 
     return {
         "symbol": meta["symbol"],
@@ -928,6 +930,8 @@ def analyze_symbol(
         "stopPct": safe_float(display_stop_pct, 2),
         "volumeText": format_volume(last_vol),
         "candles": candles,
+        "pb": pb_summary,
+        "pbChart": pb_chart,
     }
 
 
@@ -1017,7 +1021,8 @@ def pending_stock(meta, quote, frame):
             "scanner":bool(q), "delay":q.get("delay"), "closePending":False,
             "reason":"Teknik sınıflandırma için en az 50 günlük mum gerekli.",
             "rs60":None, "relVol":None, "gatesPassed":0, "gatesPending":4,
-            "structStop":None,"atrStop":None,"tr5":None,"tr20":None,"closePower":None}
+            "structStop":None,"atrStop":None,"tr5":None,"tr20":None,"closePower":None,
+            "pb":None,"pbChart":{"zones":[],"markers":[],"trail":[]}}
 
 
 def build_payload(force: int = 0) -> Dict[str, Any]:
@@ -1322,12 +1327,13 @@ def api_status() -> JSONResponse:
 
 
 _READY = None
+_PB_CHARTS: Dict[str, Any] = {}
 _WAKE = threading.Event()
 _LAST_FORCE = 0.0
 
 
 def publish_scan():
-    global _READY
+    global _READY, _PB_CHARTS
     start = time.monotonic()
     phase = scan_phase(datetime.now(TR_TZ))[1]
     payload = build_payload()
@@ -1335,10 +1341,12 @@ def publish_scan():
         _WAKE.set()
         return
     charts = {row["symbol"]:row.pop("candles") for row in payload["stocks"]}
+    pb_charts = {row["symbol"]:row.pop("pbChart", {"zones":[],"markers":[],"trail":[]}) for row in payload["stocks"]}
     payload.update(generatedAt=int(time.time()*1000), buildMs=round((time.monotonic()-start)*1000),
                    partial=not payload["analyzed"] or payload["catalogFailed"],
                    warming=payload["analyzed"] < len(payload["stocks"])*0.97)
     # Swap the entire snapshot in one assignment. Readers never wait on network I/O.
+    _PB_CHARTS = pb_charts
     _READY = (phase,payload,charts)
 
 
@@ -1389,7 +1397,7 @@ def api_scan(force: int = Query(0, ge=0, le=1),
     if x_priority:
         selected = x_priority.split(",",1)[0]
         if selected in snapshot[2]:
-            payload["stocks"] = [dict(row,candles=snapshot[2][selected]) if row["symbol"] == selected
+            payload["stocks"] = [dict(row,candles=snapshot[2][selected],pbChart=_PB_CHARTS.get(selected)) if row["symbol"] == selected
                                  else row for row in payload["stocks"]]
     return JSONResponse(payload, headers=headers)
 
@@ -1400,7 +1408,9 @@ def api_chart(symbol: str, x_app_pin: Optional[str] = Header(default=None)):
     current = latest()
     if not current:
         return JSONResponse({"candles":[]},status_code=202)
-    return JSONResponse({"candles":current[2].get(symbol.upper(), []),
+    sym = symbol.upper()
+    return JSONResponse({"candles":current[2].get(sym, []),
+                         "pbChart":_PB_CHARTS.get(sym, {"zones":[],"markers":[],"trail":[]}),
                          "generatedAt":current[1]["generatedAt"]},headers={"Cache-Control":"no-store"})
 
 
