@@ -1,3 +1,5 @@
+import logging
+from fastapi.staticfiles import StaticFiles
 import universe
 import market_data as md
 import fundamentals
@@ -213,7 +215,8 @@ _TV_STATE: Dict[str, Any] = {
 }
 
 app = FastAPI(title="BIST Spot — Hibrit Tarama Motoru", docs_url=None, redoc_url=None)
-app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=3)
+app.mount("/assets", StaticFiles(directory=BASE_DIR / "assets"), name="assets")
 
 
 class AiRequest(BaseModel):
@@ -375,6 +378,7 @@ def ensure_tv_stream_started() -> None:
     threading.Thread(target=universe.quotes_worker, args=(refresh_index,), daemon=True).start()
     threading.Thread(target=universe.history_worker, args=(lambda: BIST_SYMBOLS, scan_phase, normalize_df),
                      daemon=True).start()
+    threading.Thread(target=scan_worker, daemon=True).start()
     t = threading.Thread(target=_tv_stream_worker, daemon=True)
     t.start()
 
@@ -921,65 +925,39 @@ def analyze_symbol(
     }
 
 
-def fetch_base_history() -> Tuple[Dict[str, pd.DataFrame], Optional[pd.Series], List[str]]:
-    dfs: Dict[str, pd.DataFrame] = {}
-    errors: List[str] = []
-    xu100_closes: Optional[pd.Series] = None
+def fetch_base_history():
+    """Only consume data acquired for the current settlement phase."""
+    _, (day, _, ready) = scan_phase(datetime.now(TR_TZ))
+    _, frames, _, _ = universe.snapshot()
+    current = {s: df for s, (key,df) in frames.items() if key == (day,ready)}
+    index = current.pop("XU100", None)
+    return ({m["symbol"]:current[m["symbol"]] for m in BIST_SYMBOLS if m["symbol"] in current},
+            index["Close"] if index is not None else None, [])
 
-    # 1) BIST 100 endeks verisini tek seferde çek
-    try:
-        idx_raw = yf.download(
-            tickers="XU100.IS",
-            period="6mo",
-            interval="1d",
-            auto_adjust=True,
-            progress=False,
-        )
-        idx_norm = normalize_df(idx_raw)
-        if not idx_norm.empty:
-            xu100_closes = idx_norm["Close"]
-        else:
-            errors.append("XU100.IS endeks verisi boş döndü")
-    except Exception as exc:
-        errors.append(f"XU100.IS: {exc}")
 
-    # 2) 100 hisseyi 50'şerlik iki grupta hızlı çek
-    batch_size = 50
-    for start in range(0, len(BIST_SYMBOLS), batch_size):
-        chunk = BIST_SYMBOLS[start : start + batch_size]
-        tickers = [m["ticker"] for m in chunk]
-        raw = None
-        try:
-            raw = yf.download(
-                tickers=tickers,
-                period="6mo",
-                interval="1d",
-                group_by="ticker",
-                auto_adjust=True,
-                threads=True,
-                progress=False,
-            )
-        except Exception as exc:
-            errors.append(f"Grup {start // batch_size + 1}: {exc}")
+_ANALYSIS = {}
 
-        for meta in chunk:
-            t = meta["ticker"]
-            sub_df = None
-            try:
-                if raw is not None and not raw.empty:
-                    if isinstance(raw.columns, pd.MultiIndex) and t in raw.columns.get_level_values(0):
-                        sub_df = raw[t]
-                    elif len(tickers) == 1:
-                        sub_df = raw
-                norm = normalize_df(sub_df)
-                if len(norm) >= 22:
-                    dfs[meta["symbol"]] = norm
-                else:
-                    errors.append(f"{meta['symbol']}: Yetersiz geçmiş veri")
-            except Exception as exc:
-                errors.append(f"{meta['symbol']}: {exc}")
 
-    return dfs, xu100_closes, errors
+def analyze_cached(meta, base_df, xu100, live, sess, pending, index_pending):
+    """Keep references to the actual frames; two different frames never share a key."""
+    symbol = meta["symbol"]
+    fields = ("last","open","high","low","volume","change_percent","scanner","delay")
+    key = (tuple(meta.items()), sess["today"], sess["code"], pending, index_pending,
+           tuple(live.get(k) for k in fields) if live else None)
+    prior = _ANALYSIS.get(symbol)
+    if prior and prior[0] is base_df and prior[1] is xu100 and prior[2] == key:
+        item = prior[3].copy()
+        if item["tvApplied"]:
+            item.update(tradeAgeSec=max(0,int(time.time()-live["tradeTs"])),
+                        tradeAt=datetime.fromtimestamp(live["tradeTs"],TR_TZ).strftime("%H:%M:%S"),
+                        receivedAt=datetime.fromtimestamp(live["ts"],TR_TZ).strftime("%H:%M:%S"))
+        return item
+    item = analyze_symbol(meta=meta, base_df=base_df, xu100_closes=xu100,
+                          live_quote=live, session=sess, pending_day=pending,
+                          index_pending=index_pending)
+    if item:
+        _ANALYSIS[symbol] = (base_df,xu100,key,item.copy())
+    return item
 
 
 def sort_stocks(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1033,6 +1011,7 @@ def pending_stock(meta, quote, frame):
 def build_payload(force: int = 0) -> Dict[str, Any]:
     ensure_tv_stream_started()
 
+    revision = universe.revision()
     with _BASE_LOCK:
         # İndirme kapanış sınırını aşarsa eski aşamanın verisini onaylama.
         for attempt in range(2):
@@ -1040,7 +1019,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
             sess, phase = scan_phase(now)
             age = now.timestamp() - _BASE_CACHE["ts"]
             ttl = 120 if _BASE_CACHE.get("retry") else BASE_CACHE_TTL
-            if not force and _BASE_CACHE.get("phase") == phase and 0 <= age < ttl:
+            if not force and _BASE_CACHE.get("rev") == revision and _BASE_CACHE.get("phase") == phase and 0 <= age < ttl:
                 break
             try:
                 dfs, index, errors = fetch_base_history()
@@ -1052,7 +1031,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
                        if not frame.empty and frame.index[-1].date() == day}
             index_ok = index is not None and not index.empty and index.index[-1].date() == day
             retry = not dfs or (ready and (len(current) < len(BIST_SYMBOLS) or not index_ok))
-            _BASE_CACHE.update(ts=now.timestamp(), phase=phase, retry=retry,
+            _BASE_CACHE.update(ts=now.timestamp(), rev=revision, phase=phase, retry=retry,
                                dfs={**_BASE_CACHE["dfs"], **dfs}, current=current,
                                xu100=index, index_ok=index_ok, errors=errors)
             sess, phase = scan_phase(datetime.now(TR_TZ))
@@ -1075,6 +1054,8 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
     merged: List[Dict[str, Any]] = []
     tv_applied = 0
     quotes, history, updated, list_failed = universe.snapshot()
+    for obsolete in _ANALYSIS.keys() - members.keys():
+        _ANALYSIS.pop(obsolete, None)
     for sym, meta in members.items():
         quote = quotes.get(sym)
         live = tv_quotes.get(sym)
@@ -1089,9 +1070,8 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
                          and base_df.index[-1].date() == target)
         item = None
         if base_df is not None and len(base_df) >= 50:
-            item = analyze_symbol(meta=meta, base_df=base_df, xu100_closes=xu100_closes,
-                                  live_quote=live, session=sess,
-                                  pending_day=None if confirmed else target, index_pending=index_pending)
+            item = analyze_cached(meta,base_df,xu100_closes,live,sess,
+                                  None if confirmed else target,index_pending)
         if item is None:
             item = pending_stock(meta, quote, base_df)
         elif item["tvApplied"]:
@@ -1265,6 +1245,12 @@ def serve_index() -> FileResponse:
     return FileResponse(BASE_DIR / "index.html")
 
 
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(BASE_DIR / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control":"no-cache"})
+
+
 @app.get("/manifest.json")
 def serve_manifest() -> JSONResponse:
     return JSONResponse({
@@ -1305,8 +1291,10 @@ def api_status() -> JSONResponse:
         has_xu100 = _BASE_CACHE["xu100"] is not None
     sess = get_session_state()
     return JSONResponse({
-        "version": "hibrit-v3.3",
+        "version": "hibrit-v3.4",
         "catalogCount": len(universe.catalog(BIST_SYMBOLS)),
+        "scanReady": bool(_READY),
+        "analyzed": _READY[1]["analyzed"] if _READY else 0,
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:12],
         "stocksCached": cached_count,
         "xu100Loaded": has_xu100,
@@ -1321,26 +1309,87 @@ def api_status() -> JSONResponse:
     })
 
 
+_READY = None
+_WAKE = threading.Event()
+_LAST_FORCE = 0.0
+
+
+def publish_scan():
+    global _READY
+    start = time.monotonic()
+    phase = scan_phase(datetime.now(TR_TZ))[1]
+    payload = build_payload()
+    if phase != scan_phase(datetime.now(TR_TZ))[1]:
+        _WAKE.set()
+        return
+    charts = {row["symbol"]:row.pop("candles") for row in payload["stocks"]}
+    payload.update(generatedAt=int(time.time()*1000), buildMs=round((time.monotonic()-start)*1000),
+                   partial=not payload["analyzed"] or payload["catalogFailed"],
+                   warming=payload["analyzed"] < len(payload["stocks"])*0.97)
+    # Swap the entire snapshot in one assignment. Readers never wait on network I/O.
+    _READY = (phase,payload,charts)
+
+
+def scan_worker():
+    last_rev = -1
+    last_run = 0
+    while True:
+        try:
+            now = time.monotonic()
+            phase = scan_phase(datetime.now(TR_TZ))[1]
+            rev = universe.revision()
+            if (_WAKE.is_set() or not _READY or _READY[0] != phase or
+                    now-last_run >= 45 or (now-last_run >= 5 and
+                    (rev != last_rev or _READY[1]["catalogCount"] != len(universe.catalog(BIST_SYMBOLS))))):
+                _WAKE.clear()
+                publish_scan()
+                last_rev, last_run = rev, time.monotonic()
+        except Exception:
+            logging.exception("Tarama yenilenemedi")
+            time.sleep(4)
+        _WAKE.wait(1)
+
+
+def latest():
+    snapshot = _READY
+    if snapshot and snapshot[0] == scan_phase(datetime.now(TR_TZ))[1]:
+        return snapshot
+    _WAKE.set()
+    return None
+
+
 @app.get("/api/scan")
-def api_scan(
-    force: int = Query(0, ge=0, le=1),
-    x_app_pin: Optional[str] = Header(default=None),
-) -> JSONResponse:
+def api_scan(force: int = Query(0, ge=0, le=1),
+             x_app_pin: Optional[str] = Header(default=None),
+             x_priority: Optional[str] = Header(default=None)):
+    global _LAST_FORCE
     check_pin(x_app_pin)
-    payload = build_payload(force=force)
-    charts = {s["symbol"]: s.pop("candles") for s in payload["stocks"]}
-    global _CHARTS
-    _CHARTS = charts
-    return JSONResponse(payload)
-
-
-_CHARTS = {}
+    if x_priority:
+        universe.prioritize(x_priority[:350].split(","))
+    snapshot = latest()
+    headers = {"Cache-Control":"private, no-store"}
+    if not snapshot:
+        return JSONResponse({"warming":True}, status_code=202, headers=headers)
+    if force and time.monotonic()-_LAST_FORCE >= 5:
+        _LAST_FORCE = time.monotonic()
+        _WAKE.set()
+    payload = dict(snapshot[1], cacheAllowed=not os.getenv("APP_PIN","").strip())
+    if x_priority:
+        selected = x_priority.split(",",1)[0]
+        if selected in snapshot[2]:
+            payload["stocks"] = [dict(row,candles=snapshot[2][selected]) if row["symbol"] == selected
+                                 else row for row in payload["stocks"]]
+    return JSONResponse(payload, headers=headers)
 
 
 @app.get("/api/chart")
 def api_chart(symbol: str, x_app_pin: Optional[str] = Header(default=None)):
     check_pin(x_app_pin)
-    return JSONResponse({"candles": _CHARTS.get(symbol.upper(), [])})
+    current = latest()
+    if not current:
+        return JSONResponse({"candles":[]},status_code=202)
+    return JSONResponse({"candles":current[2].get(symbol.upper(), []),
+                         "generatedAt":current[1]["generatedAt"]},headers={"Cache-Control":"no-store"})
 
 
 def company_snapshot(symbol):
@@ -1403,7 +1452,10 @@ def api_ai(
     if not question:
         return JSONResponse({"answer": "Lütfen bir hisse veya soru yaz.", "mode": "local"})
 
-    payload = build_payload(force=0)
+    current = latest()
+    if not current or time.time()*1000-current[1]["generatedAt"] > 120000:
+        return JSONResponse({"answer":"Tarama yenileniyor. Biraz sonra tekrar deneyin.", "mode":"local"})
+    payload = current[1]
     stocks = payload.get("stocks") or []
 
     target_sym = (req.symbol or "").strip().upper()

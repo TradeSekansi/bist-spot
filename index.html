@@ -7,13 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="BIST Spot" />
   <meta name="theme-color" content="#07080a" />
+  <link rel="icon" href="/icon.svg" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <title>BIST Spot</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="/assets/ui.css">
+  <link rel="stylesheet" href="/assets/fonts.css">
   <style>
     :root {
       color-scheme: dark;
@@ -203,7 +202,7 @@
         </div>
       </div>
 
-      <!-- 6-Option Sharp Filter Strip -->
+      <div id="loadInfo" role="status" class="px-3.5 pb-1.5 text-[10px] text-[#98a0b0]">Son kayıt kontrol ediliyor…</div>
       <div id="filterToolbar" class="px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         <button type="button" data-filter="ALL" class="filter-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tüm paylar</button>
         <button type="button" data-filter="XUTUM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST Tüm</button>
@@ -478,11 +477,13 @@
       let savedFavs = ['THYAO', 'ASELS'];
       let savedPct = 50;
       let savedPin = '';
+      let lastSymbol = 'THYAO';
       try {
         const f = localStorage.getItem(FAV_KEY);
         if (f) savedFavs = JSON.parse(f);
         const h = Number(localStorage.getItem(HEIGHT_KEY));
         if (!Number.isNaN(h) && h >= 34 && h <= 76) savedPct = h;
+        lastSymbol = localStorage.getItem('bist_selected') || lastSymbol;
         savedPin = localStorage.getItem(PIN_KEY) || '';
       } catch (e) {}
 
@@ -494,7 +495,7 @@
         sessionMode: 'CLOSED',
         activeTab: 'bist',
         ekstralarSubTab: 'kap',
-        selectedSymbol: 'THYAO',
+        selectedSymbol: lastSymbol,
         favorites: new Set(savedFavs),
         filterMode: 'ALL',
         searchQuery: '',
@@ -616,60 +617,136 @@
       function saveFavs() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...state.favorites])); } catch (e) {} }
       function saveHeight() { try { localStorage.setItem(HEIGHT_KEY, String(Math.round(state.chartHeightPct))); } catch (e) {} }
 
+      const info = document.getElementById('loadInfo');
+      let firstPaint = null, firstServer = null, generated = 0, offline = false, timer, denied = false;
+      const db = new Promise((resolve) => {
+        const open = indexedDB.open('bist-spot-34', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('snap');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = open.onblocked = () => resolve(null);
+      }).catch(() => null);
+
+      async function storage(method, data) {
+        try {
+          const handle = await db;
+          if (!handle) return;
+          const store = handle.transaction('snap', method === 'get' ? 'readonly' : 'readwrite').objectStore('snap');
+          const op = method === 'put' ? store.put(data,'last') : store[method]('last');
+          return await new Promise(resolve => {
+            op.onsuccess = () => resolve(op.result);
+            op.onerror = () => resolve(null);
+          });
+        } catch { return null; }
+      }
+
+      function statusLine() {
+        if (!generated || denied) return;
+        const age = Math.max(0,Math.floor((Date.now()-generated)/1000));
+        const old = offline || age > 120;
+        const timing = firstPaint == null ? '' : ' · Açılış ' + (firstPaint/1000).toFixed(2) + ' sn';
+        const stamp = new Date(generated).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'});
+        info.textContent = old ? 'Son kayıt · ' + stamp + ' TSİ · ' + (navigator.onLine ? 'Güncelleniyor' : 'Çevrimdışı') :
+          'Tarama ' + age + ' sn önce · Fiyatlar gecikmeli' + timing;
+        info.style.color = old ? '#ebd089' : '#98a0b0';
+        info.title = 'İlk liste ' + Math.round(firstPaint || 0) + ' ms · Sunucu yanıtı ' +
+          (firstServer == null ? 'bekleniyor' : Math.round(firstServer) + ' ms');
+        els.statusDot.style.backgroundColor = old ? '#ebd089' : '#34d399';
+        if (old) els.headerStatusText.textContent = 'Kayıtlı tarama · ' + state.scanCount + ' analiz';
+      }
+
+      function displaySnapshot(data, saved) {
+        generated = data.generatedAt;
+        offline = saved;
+        state.stocks = data.stocks || [];
+        state.scanCount = data.analyzed;
+        state.listWarning = data.catalogFailed || data.indexFallback;
+        state.pulse = data.pulse || null;
+        state.updatedAt = data.updatedAt || '—';
+        state.indexText = (data.indexFallback ? 'Yedek liste' : 'Borsa İstanbul') +
+          (data.indexDate ? ' · ' + data.indexDate.split('-').reverse().join('.') : '');
+        state.sourceNote = data.sourceNote || 'Günlük veri';
+        state.sessionMode = data.sessionMode || 'CLOSED';
+
+        if (state.stocks.length > 0 && !state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
+          state.selectedSymbol = state.stocks[0].symbol;
+        }
+
+
+        updateViews();
+        if (firstPaint == null) requestAnimationFrame(() => {
+          if (firstPaint == null) firstPaint = performance.now();
+          statusLine();
+        });
+        statusLine();
+      }
+
+      function schedule(ms) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (document.visibilityState === 'visible') loadScanData(0,true);
+        },ms);
+      }
+
       async function loadScanData(force, silent = false) {
         if (state.scanInFlight) return;
         state.scanInFlight = true;
+        const ctl = new AbortController();
+        const deadline = setTimeout(() => ctl.abort(), 75000);
+        let next = 60000;
         if (!silent) {
           els.scanIcon.classList.add('animate-spin-fast');
           els.scanBtnText.textContent = 'Taranıyor';
-          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-amber-400 shrink-0';
-          els.headerStatusText.textContent = 'Gerçek BIST verisi alınıyor...';
         }
-
         try {
-          const headers = state.pin ? { 'X-App-Pin': state.pin } : {};
-          const res = await fetch(`/api/scan?force=${force ? 1 : 0}`, { headers });
+          const headers = state.pin ? {'X-App-Pin': state.pin} : {};
+          headers['X-Priority'] = [state.selectedSymbol,...state.favorites].slice(0,31).join(',');
+          const res = await fetch('/api/scan?force=' + (force ? 1 : 0), {headers, signal:ctl.signal,cache:'no-store'});
           if (res.status === 401) {
+            denied = true;
+            storage('delete');
             els.pinOverlay.classList.remove('hidden');
             els.pinError.textContent = 'Erişim şifresi gerekli veya hatalı.';
             els.pinError.classList.remove('hidden');
             return;
           }
-          if (!res.ok) throw new Error('Sunucu yanıt vermedi');
+          if (!res.ok) throw new Error();
           const data = await res.json();
+          denied = false;
           els.pinOverlay.classList.add('hidden');
-
-          state.stocks = data.stocks || [];
-          state.scanCount = data.analyzed;
-          state.listWarning = data.catalogFailed || data.indexFallback;
-          state.pulse = data.pulse || null;
-          state.updatedAt = data.updatedAt || '—';
-          state.indexText = (data.indexFallback ? 'Yedek liste' : 'Borsa İstanbul') +
-            (data.indexDate ? ' · ' + data.indexDate.split('-').reverse().join('.') : '');
-          state.sourceNote = data.sourceNote || 'Günlük veri';
-          state.sessionMode = data.sessionMode || 'CLOSED';
-
-          if (state.stocks.length > 0 && !state.stocks.some((s) => s.symbol === state.selectedSymbol)) {
-            state.selectedSymbol = state.stocks[0].symbol;
+          if (res.status === 202 || !data.stocks?.length || (!data.analyzed && !data.catalogAt)) {
+            next = 2500;
+            offline = true;
+            if (!generated) info.textContent = 'İlk fiyatlar hazırlanıyor…';
+            statusLine();
+            return;
           }
-
-          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-emerald-400 shrink-0';
-          updateViews();
-          if (force) showToast('Gerçek BIST verisi yenilendi');
-        } catch (err) {
-          if (!silent) {
-            els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-rose-400 shrink-0';
-            els.headerStatusText.textContent = 'Veri alınamadı · Tekrar dene';
-            if (state.stocks.length === 0) {
-              els.stockListContainer.innerHTML = '<div class="p-8 text-center text-xs text-rose-300">Gerçek BIST verisi alınamadı. Sağ üstteki Tara tuşuna tekrar dokun.</div>';
-            }
+          if (generated && data.catalogCount < 400 && state.stocks.length >= 400 && data.catalogFailed) {
+            offline = true;
+            next = 10000;
+            statusLine();
+            return;
           }
+          if (firstServer == null) firstServer = performance.now();
+          if (data.warming) next = data.analyzed < 100 ? 5000 : 15000;
+          if (force) { next = 2500; showToast('Tarama yenilemesi istendi'); }
+          if (!state.pin && data.cacheAllowed && !data.partial && !data.warming && data.generatedAt > generated)
+            storage('put', data);
+          if (generated !== data.generatedAt || offline) displaySnapshot(data,false);
+          else statusLine();
+        } catch {
+          offline = true;
+          next = 15000;
+          if (!generated) {
+            info.textContent = 'Bağlantı bekleniyor · Otomatik denenecek';
+            els.headerStatusText.textContent = 'Veri alınamadı';
+          }
+          statusLine();
         } finally {
+          clearTimeout(deadline);
           state.scanInFlight = false;
-          if (!silent) {
-            els.scanIcon.classList.remove('animate-spin-fast');
-            els.scanBtnText.textContent = 'Tara';
-          }
+          els.scanIcon.classList.remove('animate-spin-fast');
+          els.scanBtnText.textContent = 'Tara';
+          if (!denied) schedule(next);
         }
       }
 
@@ -775,6 +852,7 @@
           const canvas = els.candleCanvas;
           canvas.width = canvas.width;
           els.ohlcStrip.textContent = stock.limited ? stock.badgeText + ' · ' + stock.reason : 'Grafik yükleniyor…';
+          if (offline) { els.ohlcStrip.textContent = 'Son kayıt · Grafik için bağlantı bekleniyor'; return; }
           if (!stock.limited && !stock.loading) {
             stock.loading = true;
             const headers = state.pin ? {'X-App-Pin': state.pin} : {};
@@ -1067,6 +1145,7 @@
           ? 'py-2 text-xs font-semibold bg-[#171b24] text-[#ebd089] cursor-pointer'
           : 'py-2 text-xs font-medium text-[#7e8798] cursor-pointer';
 
+        statusLine();
         if (isScanner) { renderStockList(); requestAnimationFrame(renderChart); }
         else if (state.activeTab === 'nabiz') renderNabiz();
         else renderAiChat();
@@ -1338,7 +1417,12 @@
 
       els.stockListContainer.addEventListener('click', (e) => {
         const row = e.target.closest('.stock-row');
-        if (row) { state.selectedSymbol = row.dataset.symbol; renderStockList(); renderChart(); }
+        if (row) {
+          state.selectedSymbol = row.dataset.symbol;
+          try { localStorage.setItem('bist_selected',state.selectedSymbol); } catch {}
+          renderStockList(); renderChart();
+          if (state.stocks.find(s=>s.symbol===state.selectedSymbol)?.limited) schedule(500);
+        }
       });
 
       function toggleFavSelected() {
@@ -1346,7 +1430,7 @@
         if (!sym) return;
         if (state.favorites.has(sym)) { state.favorites.delete(sym); showToast(`${sym} takipten çıkarıldı`); }
         else { state.favorites.add(sym); showToast(`${sym} takibe eklendi`); }
-        saveFavs(); renderStockList(); renderChart();
+        saveFavs(); renderStockList(); renderChart(); schedule(800);
       }
       els.chartFavBtn.addEventListener('click', toggleFavSelected);
       els.detailFavBtn.addEventListener('click', () => { toggleFavSelected(); openDetailModal(); });
@@ -1518,14 +1602,17 @@
 
       window.addEventListener('resize', () => { if (state.activeTab === 'bist' || state.activeTab === 'takip') renderChart(); });
 
-      // Kontrollü canlı yenileme (sayfa görünürken 60 sn'de bir, çakışma korumalı)
-      setInterval(() => {
-        if (document.visibilityState === 'visible' && !state.scanInFlight) {
-          loadScanData(0, true);
-        }
-      }, 60000);
-
-      // Boot
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+      if (!state.pin) storage('get').then(data => {
+        if (!denied && !generated && data?.stocks?.length && data.generatedAt && data.cacheAllowed)
+          displaySnapshot(data,true);
+      });
+      setInterval(statusLine,5000);
+      window.addEventListener('online', () => loadScanData(0,true));
+      window.addEventListener('offline', () => { offline = true; statusLine(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') { statusLine(); loadScanData(0,true); }
+      });
       loadScanData(0);
     })();
   </script>

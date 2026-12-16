@@ -4,7 +4,7 @@ import logging
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from io import StringIO
 
@@ -127,45 +127,68 @@ def load_history(meta, normalize):
         return None
 
 
+_priority = ()
+_revision = 0
+
+
+def prioritize(symbols):
+    global _priority
+    _priority = tuple(dict.fromkeys(s for s in symbols if re.fullmatch("[A-Z0-9]{3,10}",s)))[:31]
+
+
+def rank(meta, priority):
+    code = meta["symbol"]
+    if code in priority:
+        return (0, priority.index(code))
+    return (1 if meta.get("bist30") else 2 if meta.get("bist100") else 3 if meta.get("recent") else 4, code)
+
+
 def history_worker(core, phase_for, normalize):
-    # Only one pass per trading day, then a new pass after the close grace period.
+    """Bound concurrency; publish each completed symbol without waiting for a batch."""
+    global _revision
     with ThreadPoolExecutor(max_workers=3) as pool:
         while True:
             try:
-                now = datetime.now(TR)
-                session, (day, mode, ready) = phase_for(now)
+                _, (day, mode, ready) = phase_for(datetime.now(TR))
                 key = (day, ready)
                 members = catalog(core())
-                if not _official and not _quotes:
-                    time.sleep(2)
-                    continue
+                members["XU100"] = dict(symbol="XU100", ticker="XU100.IS", bist100=True)
+                priority = ("XU100",) + _priority
                 with _lock:
-                    for s in set(_history)-members.keys():
-                        _history.pop(s)
+                    for s in (set(_history) | set(_pending)) - members.keys():
+                        _history.pop(s, None)
                         _pending.pop(s,None)
                 batch = []
-                for s, meta in sorted(members.items(), key=lambda pair: not pair[1]["recent"]):
-                    if meta.get("bist100"):
-                        continue
+                for s, meta in sorted(members.items(), key=lambda pair: rank(pair[1], priority)):
                     previous, retry = _pending.get(s, (None,0))
                     if previous != key or retry < time.time():
                         batch.append(meta)
-                    if len(batch) == 12:
+                    if len(batch) == 9:
                         break
                 if not batch:
-                    time.sleep(15)
+                    time.sleep(5)
                     continue
-                for m, df in zip(batch, pool.map(lambda m: load_history(m,normalize), batch)):
-                    s = m["symbol"]
+                jobs = {pool.submit(load_history,m,normalize):m for m in batch}
+                for job in as_completed(jobs):
+                    m = jobs[job]
+                    s, df = m["symbol"], job.result()
                     valid = df is not None and (not ready or df.index[-1].date()==day)
+                    ttl = (900 if m.get("bist100") else 21600) if valid else 300
                     with _lock:
                         if df is not None:
                             _history[s] = (key, df)
-                        _pending[s] = (key, time.time() + (21600 if valid else 1800))
-                time.sleep(2)
+                        elif ready and s in _history:
+                            _history[s] = (None, _history[s][1])
+                        _pending[s] = (key, time.time()+ttl)
+                        _revision += 1
+                time.sleep(1)
             except Exception:
                 logging.exception("Geçmiş yenileme hatası")
-                time.sleep(60)
+                time.sleep(30)
+
+
+def revision():
+    return _revision
 
 
 def quotes_worker(refresh_index):
