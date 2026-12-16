@@ -205,12 +205,17 @@
 
       <!-- 6-Option Sharp Filter Strip -->
       <div id="filterToolbar" class="px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <button type="button" data-filter="ALL" class="filter-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tümü</button>
+        <button type="button" data-filter="ALL" class="filter-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tüm paylar</button>
+        <button type="button" data-filter="XUTUM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST Tüm</button>
+        <button type="button" data-filter="BIST100" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST 100</button>
+        <button type="button" data-filter="BIST30" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST 30</button>
+        <button type="button" data-filter="IPO" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Halka Arz</button>
+        <button type="button" data-filter="RECENT" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">İlk 90 gün</button>
         <button type="button" data-filter="KIRILIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Kırılım</button>
         <button type="button" data-filter="SIKISMA" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Sıkışma Adayı</button>
         <button type="button" data-filter="HACIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Hacim ≥ 1.5x</button>
         <button type="button" data-filter="RSPLUS" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Endeks Lideri</button>
-        <button type="button" data-filter="BIST30" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST 30</button>
+
       </div>
     </header>
 
@@ -279,7 +284,7 @@
         <div class="panel-sharp p-4">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <p class="text-[11px] font-medium text-[#7e8798]">Tarama Nabzı · BIST 100</p>
+              <p class="text-[11px] font-medium text-[#7e8798]">Tarama Nabzı · Tüm paylar</p>
               <div class="flex items-baseline gap-2.5 mt-1.5">
                 <span id="nabizPct" class="font-mono-num text-3xl font-bold text-emerald-400 leading-none">—</span>
                 <span id="nabizLabel" class="text-[10.5px] font-semibold px-2 py-0.5 rounded-[2px] bg-emerald-500/12 text-emerald-300 border border-emerald-500/35">Hesaplanıyor</span>
@@ -502,7 +507,7 @@
         pin: savedPin,
         scanInFlight: false,
         aiMessages: [
-          { role: 'ai', text: 'Canlı BIST 100 verisi, onay kapıları ve son KAP bildirimleri üzerinden herhangi bir hisse kodunu (örn. THYAO, ASELS, TUPRS) yazarak anında teknik ve haber özeti alabilirsin.' }
+          { role: 'ai', text: 'BIST pay verileri, onay kapıları ve son KAP bildirimleri üzerinden herhangi bir hisse kodunu (örn. THYAO, ASELS, TUPRS) yazarak anında teknik ve haber özeti alabilirsin.' }
         ]
       };
 
@@ -635,6 +640,8 @@
           els.pinOverlay.classList.add('hidden');
 
           state.stocks = data.stocks || [];
+          state.scanCount = data.analyzed;
+          state.listWarning = data.catalogFailed || data.indexFallback;
           state.pulse = data.pulse || null;
           state.updatedAt = data.updatedAt || '—';
           state.indexText = (data.indexFallback ? 'Yedek liste' : 'Borsa İstanbul') +
@@ -681,6 +688,10 @@
           if (state.filterMode === 'SIKISMA' && st.badgeType !== 'SIKISMA') return false;
           if (state.filterMode === 'HACIM' && !st.volFilterPass) return false;
           if (state.filterMode === 'RSPLUS' && !st.rsFilterPass) return false;
+          if (state.filterMode === 'BIST100' && !st.bist100) return false;
+          if (state.filterMode === 'XUTUM' && !st.xutum) return false;
+          if (state.filterMode === 'IPO' && !st.ipo) return false;
+          if (state.filterMode === 'RECENT' && !st.recent) return false;
           if (state.filterMode === 'BIST30' && !st.bist30) return false;
           if (state.searchQuery.trim() !== '') {
             const q = state.searchQuery.trim().toLowerCase();
@@ -695,7 +706,9 @@
         els.takipBadge.textContent = String(state.favorites.size);
         els.listColumnLeft.textContent = state.activeTab === 'takip'
           ? `Takip (${list.length})`
-          : `Hisse & Durum (${list.length})`;
+          : state.filterMode === 'ALL' && !state.searchQuery
+            ? list.length + ' pay · ' + state.scanCount + ' analiz' + (state.listWarning ? ' · Kısmi' : '')
+            : `Hisse & Durum (${list.length})`;
 
         if (list.length === 0) {
           els.stockListContainer.innerHTML = `<div class="p-8 text-center text-xs text-[#7e8798]">${state.stocks.length === 0 ? 'Veri bekleniyor...' : 'Bu filtrede hisse bulunamadı.'}</div>`;
@@ -718,7 +731,7 @@
               </div>
               <div class="flex items-baseline gap-2.5 shrink-0 font-mono-num">
                 <span class="text-[13.5px] font-semibold text-[#f4f6fa]">₺${fmt(st.price)}</span>
-                <span class="text-[11.5px] font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${fmt(st.changePct)}%</span>
+                <span class="text-[11.5px] font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${fmtSigned(st.changePct,2,'%')}</span>
               </div>
             </div>`;
         }).join('');
@@ -737,12 +750,12 @@
 
       function renderChart() {
         const stock = state.stocks.find((s) => s.symbol === state.selectedSymbol) || state.stocks[0];
-        if (!stock || !stock.candles || stock.candles.length === 0) return;
+        if (!stock) return;
 
         const isFav = state.favorites.has(stock.symbol);
         const isPos = stock.changePct >= 0;
         els.chartSymbol.textContent = stock.symbol;
-        els.chartPriceBadge.textContent = `₺${fmt(stock.price)}  ${isPos ? '+' : ''}${fmt(stock.changePct)}%`;
+        els.chartPriceBadge.textContent = `₺${fmt(stock.price)}  ${fmtSigned(stock.changePct,2,'%')}`;
         els.chartPriceBadge.className = `font-mono-num text-xs font-semibold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
 
         els.chartFavIcon.setAttribute('fill', isFav ? 'currentColor' : 'none');
@@ -758,6 +771,25 @@
         });
 
         updateLayerButtons();
+        if (!stock.candles?.length) {
+          const canvas = els.candleCanvas;
+          canvas.width = canvas.width;
+          els.ohlcStrip.textContent = stock.limited ? stock.badgeText + ' · ' + stock.reason : 'Grafik yükleniyor…';
+          if (!stock.limited && !stock.loading) {
+            stock.loading = true;
+            const headers = state.pin ? {'X-App-Pin': state.pin} : {};
+            fetch('/api/chart?symbol=' + encodeURIComponent(stock.symbol), {headers})
+              .then(r => r.json()).then(data => {
+                if (!data.candles?.length) throw new Error();
+                stock.candles = data.candles;
+                if (stock.symbol === state.selectedSymbol && state.stocks.includes(stock)) renderChart();
+              }).catch(() => {
+                if (stock.symbol === state.selectedSymbol && state.stocks.includes(stock))
+                  els.ohlcStrip.textContent = 'Grafik alınamadı · Yeniden seçin';
+              }).finally(() => { stock.loading = false; });
+          }
+          return;
+        }
         const candles = stock.candles.slice(-state.zoomCount);
         const last = candles[candles.length - 1];
 
@@ -1202,11 +1234,14 @@
         els.detailSymbol.textContent = `${st.symbol} · BIST`;
         els.detailBadge.textContent = st.badgeText;
         els.detailBadge.className = `px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border ${badgeStyle(st.badgeType)}`;
-        els.detailSessionTag.textContent = st.closePending ? `Son mum · ${st.barDate}` : st.isIntraday ? `Seans İçi · ${st.barDate}` : `Kapanış · ${st.barDate}`;
+        els.detailSessionTag.textContent = st.limited ? st.barDate : st.closePending ? `Son mum · ${st.barDate}` : st.isIntraday ? `Seans İçi · ${st.barDate}` : `Kapanış · ${st.barDate}`;
         els.detailModal.dataset.symbol = st.symbol;
         document.getElementById('feedStamp').textContent =
-          (st.tvApplied ? 'TradingView · İşlem ' + st.tradeAt + ' · Alınma ' + st.receivedAt + ' TSİ · Taramada ' + Math.floor(st.tradeAgeSec / 60) + ' dk ' + st.tradeAgeSec % 60 + ' sn önce' : 'Yahoo Finance · Günlük mum ' + st.barDate) +
-          ' · Endeks ' + state.indexText;
+          (st.scanner ? 'TradingView · Günlük veri ' + st.barDate +
+              (st.delay ? ' · ' + Math.round(st.delay/60) + ' dk gecikmeli' : ' · Gecikme bilinmiyor')
+            : st.tvApplied ? 'TradingView · İşlem ' + st.tradeAt + ' · Alınma ' + st.receivedAt + ' TSİ · Taramada ' + Math.floor(st.tradeAgeSec / 60) + ' dk ' + st.tradeAgeSec % 60 + ' sn önce' : 'Yahoo Finance · Günlük mum ' + st.barDate) +
+          ' · Endeks ' + state.indexText + (st.recent && st.firstBar ? ' · İlk mum ' + localDate(st.firstBar) : '');
+        if (st.limited) document.getElementById('feedStamp').textContent += ' · ' + st.reason;
         els.detailName.textContent = `${st.name} · ${st.sector}`;
 
         if (st.trapRisk && st.trapReasons && st.trapReasons.length > 0) {
@@ -1223,7 +1258,7 @@
           els.detailRsiWarnBox.classList.add('hidden');
         }
 
-        els.detailGatesCount.textContent = `${st.gatesPassed}/4 Geçti${st.gatesPending > 0 ? ` · ${st.gatesPending} Bekliyor` : ''}`;
+        els.detailGatesCount.textContent = st.limited ? 'Veri bekleniyor' : `${st.gatesPassed}/4 Geçti${st.gatesPending > 0 ? ` · ${st.gatesPending} Bekliyor` : ''}`;
 
         const rows = [
           {
@@ -1250,7 +1285,7 @@
           }
         ];
 
-        els.detailGatesGrid.innerHTML = rows.map((r) => `
+        els.detailGatesGrid.innerHTML = st.limited ? "" : rows.map((r) => `
           <div class="flex items-center justify-between gap-2 py-1 border-b border-white/[0.05] last:border-b-0">
             <div class="flex items-center gap-2 min-w-0">
               <span class="w-3.5 text-center shrink-0">${gateBadge(r.st)}</span>

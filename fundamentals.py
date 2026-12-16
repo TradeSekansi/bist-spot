@@ -68,6 +68,7 @@ INDUSTRIAL = {"enterprise_value_ebitda_ttm", "ebitda_ttm", "ebitda_fq", "gross_p
 _lock = threading.Lock()
 _cache = {}
 _next = 0.0
+_universe = frozenset()
 
 
 def date_of(value):
@@ -107,9 +108,10 @@ def download(symbols):
 
 
 def snapshot(meta, symbols):
-    global _next
+    global _next, _universe
     with _lock:
-        if time.monotonic() >= _next or _cache.keys() - symbols:
+        if time.monotonic() >= _next or _universe != symbols:
+            _universe = frozenset(symbols)
             for removed in _cache.keys() - symbols:
                 del _cache[removed]
             try:
@@ -124,7 +126,7 @@ def snapshot(meta, symbols):
                     _cache[symbol] = dict(new, stale=False)
                 elif old:
                     _cache[symbol] = dict(old, stale=True)
-            _next = time.monotonic() + (1800 if len(fresh) == len(symbols) else 120)
+            _next = time.monotonic() + (1800 if len(fresh) >= 0.90 * len(symbols) else 120)
         data = _cache.get(meta["symbol"])
         if not data:
             return None

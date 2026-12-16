@@ -1,3 +1,4 @@
+import universe
 import market_data as md
 import fundamentals
 import math
@@ -165,6 +166,10 @@ def refresh_index():
         response.raise_for_status()
         rows, date = md.constituents(response.content.decode("utf-8-sig", errors="replace"),
                                      _FALLBACK, datetime.now(TR_TZ).date())
+        complete = universe.official(response.content.decode("utf-8-sig", errors="replace"),
+                                     datetime.fromisoformat(date).strftime("%d/%m/%Y"))
+        if not {m["symbol"] for m in rows} <= complete.keys():
+            raise ValueError("XUTUM üyeleri eksik")
         if _INDEX_DATE and date < _INDEX_DATE:
             raise ValueError("Eski liste")
     except (httpx.HTTPError, ValueError):
@@ -175,12 +180,13 @@ def refresh_index():
     with _BASE_LOCK:
         if symbols != SYMBOL_SET:
             _BASE_CACHE.update(phase=None, dfs={}, current=set())
+        universe.set_official(complete)
         SYMBOL_SET = symbols
         BIST30_SET = {m["symbol"] for m in rows if m["bist30"]}
         BIST_SYMBOLS = rows
         _INDEX_DATE = date
         _INDEX_FAILED = False
-    _INDEX_NEXT = time.monotonic() + 21600
+    _INDEX_NEXT = time.monotonic() + 3600
 
 
 BASE_CACHE_TTL = 900  # 15 dk geçmiş mum ve XU100 önbelleği
@@ -287,7 +293,6 @@ def get_session_state(now_tr: Optional[datetime] = None) -> Dict[str, Any]:
 
 
 def _tv_stream_worker() -> None:
-    refresh_index()
     if bp is None:
         _TV_STATE["error"] = "borsapy yüklü değil"
         return
@@ -343,7 +348,6 @@ def _tv_stream_worker() -> None:
             stream.on_any_quote(on_quote)
             active = set()
             while True:
-                refresh_index()
                 desired = SYMBOL_SET.copy()
                 for sym in active - desired:
                     stream.unsubscribe(sym)
@@ -368,6 +372,9 @@ def ensure_tv_stream_started() -> None:
     if _TV_STATE["started"]:
         return
     _TV_STATE["started"] = True
+    threading.Thread(target=universe.quotes_worker, args=(refresh_index,), daemon=True).start()
+    threading.Thread(target=universe.history_worker, args=(lambda: BIST_SYMBOLS, scan_phase, normalize_df),
+                     daemon=True).start()
     t = threading.Thread(target=_tv_stream_worker, daemon=True)
     t.start()
 
@@ -839,16 +846,17 @@ def analyze_symbol(
     tail = df.iloc[-90:]
     ema50_tail = ema50_series.iloc[-90:]
     candles = []
-    for (idx, row), e50 in zip(tail.iterrows(), ema50_tail):
+    for row, e50 in zip(tail.itertuples(), ema50_tail):
+        idx = row.Index
         dt_str = idx.strftime("%d.%m") if hasattr(idx, "strftime") else str(idx)[:10]
         candles.append({
             "date": dt_str,
-            "open": round(float(row["Open"]), 2),
-            "high": round(float(row["High"]), 2),
-            "low": round(float(row["Low"]), 2),
-            "close": round(float(row["Close"]), 2),
-            "volume": int(float(row["Volume"])),
-            "ema50": round(float(e50), 2) if math.isfinite(float(e50)) else round(float(row["Close"]), 2),
+            "open": round(float(row.Open), 2),
+            "high": round(float(row.High), 2),
+            "low": round(float(row.Low), 2),
+            "close": round(float(row.Close), 2),
+            "volume": int(float(row.Volume)),
+            "ema50": round(float(e50), 2) if math.isfinite(float(e50)) else round(float(row.Close), 2),
         })
 
     last_bar_date_str = df.index[-1].strftime("%d.%m.%Y") if hasattr(df.index[-1], "strftime") else str(df.index[-1])[:10]
@@ -995,9 +1003,31 @@ def sort_stocks(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             tr_r = x["trRatio"] if x["trRatio"] is not None else 9.99
             dist = x["distToRes"] if x["distToRes"] is not None else 99.0
             return (p, tr_r, dist, -rs60, x["symbol"])
-        return (p, -rs60, -x["changePct"], x["symbol"])
+        return (p, -rs60, -(x["changePct"] or 0), x["symbol"])
 
     return sorted(items, key=_key)
+
+
+def pending_stock(meta, quote, frame):
+    q = quote or {}
+    count = 0 if frame is None else len(frame)
+    day = q.get("date")
+    price, change = q.get("last"), q.get("change_percent")
+    if q and time.time()-q["ts"] > 180:
+        price, change = None, None
+    if count and (not price or not day or day < frame.index[-1].date()):
+        day = frame.index[-1].date()
+        price = float(frame.Close.iloc[-1])
+        change = 100*(price/frame.Close.iloc[-2]-1) if count > 1 else None
+        q = {}
+    label = f"Geçmiş {count}/50" if count else "Geçmiş bekleniyor"
+    return {**meta, "price":safe_float(price,2), "changePct":safe_float(change,2),
+            "barDate":day.strftime("%d.%m.%Y") if day else "—", "candles":[],
+            "badgeType":"BEKLE", "badgeText":label, "limited":True, "tvApplied":False,
+            "scanner":bool(q), "delay":q.get("delay"), "closePending":False,
+            "reason":"Teknik sınıflandırma için en az 50 günlük mum gerekli.",
+            "rs60":None, "relVol":None, "gatesPassed":0, "gatesPending":4,
+            "structStop":None,"atrStop":None,"tr5":None,"tr20":None,"closePower":None}
 
 
 def build_payload(force: int = 0) -> Dict[str, Any]:
@@ -1033,7 +1063,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
         eligible = ready and phase == _BASE_CACHE["phase"]
         valid = _BASE_CACHE["current"] if eligible else set()
         index_pending = not (eligible and _BASE_CACHE["index_ok"])
-        members = BIST_SYMBOLS
+        members = universe.catalog(BIST_SYMBOLS)
         list_date, failed = _INDEX_DATE, _INDEX_FAILED
         cached_dfs = dict(_BASE_CACHE["dfs"])
         xu100_closes = _BASE_CACHE["xu100"]
@@ -1044,32 +1074,44 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
 
     merged: List[Dict[str, Any]] = []
     tv_applied = 0
-    for meta in members:
-        base_df = cached_dfs.get(meta["symbol"])
-        if base_df is None:
-            continue
-        item = analyze_symbol(
-            meta=meta,
-            base_df=base_df,
-            xu100_closes=xu100_closes,
-            live_quote=tv_quotes.get(meta["symbol"]),
-            session=sess,
-            pending_day=None if meta["symbol"] in valid else target,
-            index_pending=index_pending,
-        )
-        if item:
-            if item["tvApplied"]:
-                tv_applied += 1
-            merged.append(item)
+    quotes, history, updated, list_failed = universe.snapshot()
+    for sym, meta in members.items():
+        quote = quotes.get(sym)
+        live = tv_quotes.get(sym)
+        if not live or md.trade_time(live.get("tradeTs"), time.time()) is None:
+            live = universe.daily_quote(quote, sess)
+        if meta.get("bist100"):
+            base_df = cached_dfs.get(sym)
+            confirmed = sym in valid
+        else:
+            key, base_df = history.get(sym, (None, None))
+            confirmed = (eligible and key == (target, True) and base_df is not None
+                         and base_df.index[-1].date() == target)
+        item = None
+        if base_df is not None and len(base_df) >= 50:
+            item = analyze_symbol(meta=meta, base_df=base_df, xu100_closes=xu100_closes,
+                                  live_quote=live, session=sess,
+                                  pending_day=None if confirmed else target, index_pending=index_pending)
+        if item is None:
+            item = pending_stock(meta, quote, base_df)
+        elif item["tvApplied"]:
+            tv_applied += 1
+            if live.get("scanner"):
+                item.update(scanner=True, delay=live.get("delay"), tradeAt=None, tradeAgeSec=None)
+        item.update(bist100=bool(meta.get("bist100")), xutum=meta["xutum"],
+                    ipo=meta["ipo"], recent=meta["recent"], firstBar=meta["firstBar"])
+        merged.append(item)
 
     merged = sort_stocks(merged)
 
-    up_count = sum(1 for r in merged if r["changePct"] >= 0)
-    down_count = len(merged) - up_count
-    pulse_pct = round((up_count / len(merged)) * 100) if merged else 0
+    priced = [r for r in merged if r["changePct"] is not None and
+              r["barDate"] == target.strftime("%d.%m.%Y")]
+    up_count = sum(1 for r in priced if r["changePct"] >= 0)
+    down_count = len(priced) - up_count
+    pulse_pct = round((up_count / len(priced)) * 100) if priced else 0
 
     sector_map: Dict[str, List[float]] = {}
-    for r in merged:
+    for r in priced:
         sector_map.setdefault(r["sector"], []).append(r["changePct"])
     sectors = [
         {
@@ -1082,7 +1124,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
     sectors.sort(key=lambda s: -s["pct"])
 
     if tv_applied > 0:
-        source_note = f"TradingView Akış ({tv_applied}) · {sess['label']}"
+        source_note = f"TradingView ({tv_applied}) · {sess['label']}"
     else:
         source_note = f"Günlük Veri ({len(merged)}) · {sess['label']}"
 
@@ -1095,6 +1137,10 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
         "sessionMode": sess["code"],
         "sessionLabel": sess["label"],
         "sourceNote": source_note,
+        "catalogCount": len(merged),
+        "catalogFailed": list_failed or not updated or time.time()-updated > 180,
+        "catalogAt": datetime.fromtimestamp(updated, TR_TZ).isoformat() if updated else None,
+        "analyzed": sum(not r.get("limited") for r in merged),
         "indexDate": list_date,
         "indexFallback": failed or not list_date,
         "stocks": merged,
@@ -1259,7 +1305,8 @@ def api_status() -> JSONResponse:
         has_xu100 = _BASE_CACHE["xu100"] is not None
     sess = get_session_state()
     return JSONResponse({
-        "version": "hibrit-v3.2",
+        "version": "hibrit-v3.3",
+        "catalogCount": len(universe.catalog(BIST_SYMBOLS)),
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:12],
         "stocksCached": cached_count,
         "xu100Loaded": has_xu100,
@@ -1280,14 +1327,28 @@ def api_scan(
     x_app_pin: Optional[str] = Header(default=None),
 ) -> JSONResponse:
     check_pin(x_app_pin)
-    return JSONResponse(build_payload(force=force))
+    payload = build_payload(force=force)
+    charts = {s["symbol"]: s.pop("candles") for s in payload["stocks"]}
+    global _CHARTS
+    _CHARTS = charts
+    return JSONResponse(payload)
+
+
+_CHARTS = {}
+
+
+@app.get("/api/chart")
+def api_chart(symbol: str, x_app_pin: Optional[str] = Header(default=None)):
+    check_pin(x_app_pin)
+    return JSONResponse({"candles": _CHARTS.get(symbol.upper(), [])})
 
 
 def company_snapshot(symbol):
-    meta = next((m for m in BIST_SYMBOLS if m["symbol"] == symbol), None)
+    members = universe.catalog(BIST_SYMBOLS)
+    meta = members.get(symbol)
     if not meta:
         raise HTTPException(404, "Şirket bulunamadı")
-    return fundamentals.snapshot(meta, SYMBOL_SET)
+    return fundamentals.snapshot(meta, set(members))
 
 
 @app.get("/api/fundamentals")
@@ -1304,7 +1365,7 @@ def api_company(symbol: str, kind: str = Query(pattern="^(calendar|dividends|spl
                 x_app_pin: Optional[str] = Header(default=None)):
     check_pin(x_app_pin)
     sym = symbol.strip().upper()
-    meta = next((m for m in BIST_SYMBOLS if m["symbol"] == sym), None)
+    meta = universe.catalog(BIST_SYMBOLS).get(sym)
     if not meta:
         raise HTTPException(404, "Şirket bulunamadı")
     if kind == "compare":
@@ -1326,7 +1387,7 @@ def api_kap(
 ) -> JSONResponse:
     check_pin(x_app_pin)
     sym = symbol.strip().upper()
-    if sym not in SYMBOL_SET:
+    if sym not in universe.catalog(BIST_SYMBOLS):
         raise HTTPException(404, "Şirket bulunamadı")
     items = fetch_kap_for_symbol(sym, limit=15)
     return JSONResponse({"symbol": sym, "items": items})
@@ -1348,7 +1409,7 @@ def api_ai(
     target_sym = (req.symbol or "").strip().upper()
     q_up = question.upper()
     for s in stocks:
-        if s["symbol"] in q_up:
+        if s["symbol"] in q_up.replace(",", " ").replace("?", " ").replace(":", " ").split():
             target_sym = s["symbol"]
             break
 
@@ -1359,9 +1420,12 @@ def api_ai(
 
     context_lines = [
         f"Tarih/Saat: {payload['updatedDate']} {payload['updatedAt']} ({payload['sessionLabel']})",
-        f"BIST 100 Tarama Nabzı: %{payload['pulse']['pct']} ({payload['pulse']['label']}, {payload['pulse']['up']} yükselen / {payload['pulse']['down']} düşen)",
+        f"BIST Pay Tarama Nabzı: %{payload['pulse']['pct']} ({payload['pulse']['label']}, {payload['pulse']['up']} yükselen / {payload['pulse']['down']} düşen)",
     ]
 
+    if target_stock and target_stock.get("limited"):
+        return JSONResponse({"mode":"local","answer":target_sym + " · " + target_stock["reason"] +
+                            " Temel analiz ve şirket olayları sekmelerini kullanabilirsin."})
     if target_stock:
         financials = company_snapshot(target_stock["symbol"])
         context_lines.append(fundamentals.summary(financials))
