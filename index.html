@@ -386,6 +386,12 @@
           <button id="closeDetailBtn" type="button" class="btn-steel w-7 h-7 text-[#98a0b0] hover:text-white flex items-center justify-center text-xs cursor-pointer shrink-0">✕</button>
         </div>
 
+        <div class="grid grid-cols-2 gap-2 mt-3 text-xs font-semibold">
+          <button id="technicalTab" type="button" class="btn-steel-gold py-2">Teknik analiz</button>
+          <button id="fundTab" type="button" class="btn-steel py-2">Temel analiz</button>
+        </div>
+        <section id="fundView" class="hidden text-xs" aria-live="polite"></section>
+        <section id="techView">
         <!-- Trap / Warning Banner -->
         <div id="detailTrapBox" class="hidden mt-2.5 px-3 py-2 rounded-[2px] bg-rose-500/10 border border-rose-500/35 text-[11px] text-rose-200 leading-snug"></div>
         <div id="detailRsiWarnBox" class="hidden mt-2 px-3 py-1.5 rounded-[2px] bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-snug"></div>
@@ -444,6 +450,7 @@
           </div>
         </div>
 
+        </section>
         <div class="mt-3 grid grid-cols-2 gap-2">
           <button id="detailFavBtn" type="button" class="btn-steel py-2.5 text-xs font-semibold text-white cursor-pointer">Takibe Ekle</button>
           <button id="detailAiBtn" type="button" class="btn-brass py-2.5 text-xs font-bold cursor-pointer">YZ Özeti Gör</button>
@@ -1041,6 +1048,74 @@
         return 'na';
       }
 
+      const fundView = document.getElementById('fundView');
+      const techView = document.getElementById('techView');
+      const fundTab = document.getElementById('fundTab');
+      const techTab = document.getElementById('technicalTab');
+      let fundRequest = 0;
+      function fundNumber(value, unit) {
+        if (value == null || !Number.isFinite(value)) return '—';
+        const money = unit === 'TL';
+        const number = money ? value / 1000000 : value;
+        const shown = number.toLocaleString('tr-TR', {maximumFractionDigits: 2});
+        const label = number !== 0 && Math.abs(number) < 0.005
+          ? (number < 0 ? '−' : '+') + '<0,005' : shown;
+        return label + (money ? ' mn ₺' : unit === 'TL/hisse' ? ' ₺' : unit);
+      }
+
+      function addFundNode(parent, cls, text) {
+        const node = document.createElement('div');
+        node.className = cls;
+        node.textContent = text;
+        parent.appendChild(node);
+        return node;
+      }
+      async function selectDetailTab(fund) {
+        const request = ++fundRequest;
+        techView.hidden = fund;
+        fundView.classList.toggle('hidden', !fund);
+        for (const [button, active] of [[fundTab, fund], [techTab, !fund]]) {
+          button.className = (active ? 'btn-steel-gold' : 'btn-steel') + ' py-2';
+          button.setAttribute('aria-pressed', String(active));
+        }
+        els.detailModal.firstElementChild.scrollTop = 0;
+        if (!fund) return;
+        const symbol = state.selectedSymbol;
+        fundView.textContent = 'Finansal tablolar alınıyor…';
+        try {
+          const headers = state.pin ? {'X-App-Pin': state.pin} : {};
+          const res = await fetch('/api/fundamentals?symbol=' + encodeURIComponent(symbol), {headers});
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          if (request !== fundRequest || data.symbol !== symbol) return;
+          fundView.replaceChildren();
+          const day = value => value ? value.split('-').reverse().join('.') : '—';
+          const note = 'mt-2 text-[11px] leading-relaxed text-[#98a0b0]';
+          addFundNode(fundView, 'mt-3 text-[#ebd089] font-semibold',
+            'Dönem sonu ' + day(data.quarter) + ' · ' + data.available + '/' + data.total + ' gösterge');
+          addFundNode(fundView, note, data.source + ' · ' + day(data.fetched.slice(0,10)) + ' ' + data.fetched.slice(11,16) + ' TSİ');
+          if (data.stale || data.oldPeriod) addFundNode(fundView, 'mt-2 text-amber-300',
+            data.stale ? 'Güncelleme başarısız. Son kayıt gösteriliyor.' : 'Rapor dönemi 150 günden eski.');
+          if (data.finance) addFundNode(fundView, note, 'Finans kuruluşlarına özel gösterge seçimi');
+          if (data.available < data.total) addFundNode(fundView, note, '— işareti, kaynağın değer vermediği alanları gösterir.');
+          const profit = data.groups['Son 12 ay'].find(x => x.key === 'net_income_ttm')?.value;
+          for (const [name, rows] of Object.entries(data.groups)) {
+            const box = addFundNode(fundView, 'panel-sharp mt-2 px-3 py-2', '');
+            addFundNode(box, 'text-[#ebd089] font-semibold py-1', name + (name === 'Son mali yıl' ? ' · ' + day(data.year) : ''));
+            for (const item of rows) {
+              const row = addFundNode(box, 'flex items-center justify-between gap-2 py-1.5 border-t border-white/[0.06]', '');
+              addFundNode(row, 'text-[#adb6c5] text-[11px]', item.label);
+              addFundNode(row, 'font-mono-num text-right whitespace-nowrap text-[11px]', item.key === 'price_earnings_ttm' && item.value == null && profit < 0 ? '— (net zarar)' : fundNumber(item.value, item.unit));
+            }
+          }
+          addFundNode(fundView, note, 'mn ₺ = milyon TL. Yıllık değişim, geçen yılın aynı çeyreğine göredir.');
+        } catch {
+          if (request === fundRequest) fundView.textContent = 'Temel veri alınamadı. Tekrar denemek için Temel analiz’e dokun.';
+        }
+      }
+      fundTab.onclick = () => selectDetailTab(true);
+      techTab.onclick = () => selectDetailTab(false);
+
       function openDetailModal() {
         const st = state.stocks.find((s) => s.symbol === state.selectedSymbol);
         if (!st) return;
@@ -1122,6 +1197,7 @@
         els.detailFavBtn.textContent = isFav ? 'Takipten Çıkar' : 'Takibe Ekle';
         updateLayerButtons();
         els.detailModal.classList.remove('hidden');
+        selectDetailTab(false);
       }
 
       // Listeners

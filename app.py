@@ -1,3 +1,4 @@
+import fundamentals
 import math
 import os
 import threading
@@ -1202,7 +1203,7 @@ def api_status() -> JSONResponse:
         has_xu100 = _BASE_CACHE["xu100"] is not None
     sess = get_session_state()
     return JSONResponse({
-        "version": "hibrit-v3",
+        "version": "hibrit-v3.1",
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:12],
         "stocksCached": cached_count,
         "xu100Loaded": has_xu100,
@@ -1222,6 +1223,22 @@ def api_scan(
 ) -> JSONResponse:
     check_pin(x_app_pin)
     return JSONResponse(build_payload(force=force))
+
+
+def company_snapshot(symbol):
+    meta = next((m for m in BIST_SYMBOLS if m["symbol"] == symbol), None)
+    if not meta:
+        raise HTTPException(404, "Şirket bulunamadı")
+    return fundamentals.snapshot(meta, SYMBOL_SET)
+
+
+@app.get("/api/fundamentals")
+def api_fundamentals(symbol: str, x_app_pin: Optional[str] = Header(default=None)):
+    check_pin(x_app_pin)
+    data = company_snapshot(symbol.strip().upper())
+    if not data:
+        raise HTTPException(503, "Temel veriler şu an alınamıyor")
+    return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/kap")
@@ -1266,6 +1283,8 @@ def api_ai(
     ]
 
     if target_stock:
+        financials = company_snapshot(target_stock["symbol"])
+        context_lines.append(fundamentals.summary(financials))
         kap_items = fetch_kap_for_symbol(target_stock["symbol"], limit=3)
         kap_text = "\n".join([f"- [{k['date']}] {k['title']}" for k in kap_items]) if kap_items else "Son KAP bildirimi çekilemedi."
         traps = ", ".join(target_stock["trapReasons"]) if target_stock["trapReasons"] else "Yok"
@@ -1294,7 +1313,7 @@ def api_ai(
         )
 
     prompt = (
-        "Sen kişisel bir Borsa İstanbul (BIST) teknik tarama asistanısın. "
+        "Sen kişisel bir Borsa İstanbul (BIST) teknik ve temel analiz asistanısın. Dönemleri karıştırma. "
         "Sadece aşağıda verilen gerçek verilere dayanarak sade, dürüst ve kısa Türkçe yanıt ver (en fazla 6-8 satır). "
         "'Kapanış Bekleniyor', 'Veri yetersiz' yazan veya seans içi geçici olan değerleri kesinleşmiş gibi yorumlama, rakam uydurma. "
         "Kesin al/sat tavsiyesi verme; sonunda tek kısa cümleyle bilgilendirme amaçlı olduğunu belirt.\n\n"
@@ -1315,6 +1334,12 @@ def api_ai(
             f"• RSI(14): {_v(target_stock['rsi'])} · Hacim: {_v(target_stock['relVol'], 'x')} · RS60: {_v(target_stock['rs60'])}\n"
             f"• Risk Referansları: 10G Dip ₺{_v(target_stock['structStop'])} | ATR Stop ₺{_v(target_stock['atrStop'])}"
         )
+        if financials and not financials["stale"] and not financials["oldPeriod"]:
+            fallback += f"\n• TradingView ({financials['quarter']}) · Son 12 ay"
+            for item in financials["groups"]["Son 12 ay"][:2]:
+                if item["value"] is not None:
+                    amount = f"{item['value'] / 1e6:.2f}".replace(".", ",")
+                    fallback += f" · {item['label']} {amount} mn TL"
     else:
         fallback = "Listeden bir hisse kodu yazabilir veya grafikteki 'YZ'ye Sor' düğmesine basabilirsin."
 
