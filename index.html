@@ -200,19 +200,28 @@
           </div>
         </div>
 
-        <div id="panelKap" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pb-4 space-y-2.5">
-          <div class="rounded-2xl bg-[#121721] border border-white/[0.08] p-4 text-xs text-gray-300 leading-relaxed">
-            <p class="font-semibold text-[#ecd189] mb-1">2. Aşama: Otomatik KAP Akışı</p>
-            <p>İlk aşamada gerçek BIST fiyatları ve günlük grafikler doğrulandıktan sonra bu bölüme hisse bazlı KAP akışını ekleyeceğiz. Şimdilik seçili hissenin resmi KAP sayfasını tek tıkla açabilirsin:</p>
-            <a id="kapExternalLink" href="https://www.kap.org.tr/tr/bildirim-sorgu" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3.5 py-2 rounded-xl text-xs font-bold gold-btn">Resmi KAP Sayfasını Aç</a>
+        <div id="panelKap" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div class="shrink-0 px-4 pb-2 space-y-2">
+            <form id="kapSearchForm" class="flex items-center gap-2">
+              <input id="kapSymbolInput" type="text" placeholder="Hisse kodu (örn. THYAO, ASELS)..." class="flex-1 rounded-xl bg-[#151c27] border border-white/10 px-3 py-2 text-xs text-white uppercase placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
+              <button type="submit" class="gold-btn h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer">Getir</button>
+            </form>
+            <div id="kapCatBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <button type="button" data-kap-cat="Tümü" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-semibold pill-active shrink-0 cursor-pointer">Tümü</button>
+              <button type="button" data-kap-cat="İş İlişkisi" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">İş İlişkisi</button>
+              <button type="button" data-kap-cat="Geri Alım" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Geri Alım</button>
+              <button type="button" data-kap-cat="Bilanço" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Bilanço</button>
+              <button type="button" data-kap-cat="Temettü" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Temettü</button>
+            </div>
           </div>
+          <div id="kapListContainer" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pb-4 space-y-2"></div>
         </div>
 
         <div id="panelAi" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden">
           <div id="aiMessages" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-2 space-y-2.5"></div>
           <form id="aiForm" class="shrink-0 px-4 py-2.5 border-t border-white/[0.06] bg-[#0d1118] flex items-center gap-2">
-            <input id="aiInput" type="text" placeholder="Hisse kodu yaz (örn. THYAO, ASELS)..." class="flex-1 rounded-xl bg-[#151c27] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
-            <button type="submit" class="gold-btn h-10 px-4 rounded-xl text-xs font-bold shrink-0 cursor-pointer">Özetle</button>
+            <input id="aiInput" type="text" placeholder="Hisse veya soru yaz (örn. THYAO neden kırılımda?)..." class="flex-1 rounded-xl bg-[#151c27] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
+            <button type="submit" class="gold-btn h-10 px-4 rounded-xl text-xs font-bold shrink-0 cursor-pointer">Sor</button>
           </form>
         </div>
       </section>
@@ -892,12 +901,101 @@
       els.closeDetailBtn.addEventListener('click', () => els.detailModal.classList.add('hidden'));
       els.detailModal.addEventListener('click', (e) => { if (e.target === els.detailModal) els.detailModal.classList.add('hidden'); });
 
-      function jumpToAi(sym) {
+      const kapSearchForm = document.getElementById('kapSearchForm');
+      const kapSymbolInput = document.getElementById('kapSymbolInput');
+      const kapListContainer = document.getElementById('kapListContainer');
+      state.kapSymbol = '';
+      state.kapCategory = 'Tümü';
+      state.kapItems = [];
+      state.kapLoading = false;
+
+      function renderKapList() {
+        if (!kapListContainer) return;
+        if (state.kapLoading) {
+          kapListContainer.innerHTML = '<div class="py-10 text-center text-xs text-gray-400">KAP bildirimleri çekiliyor...</div>';
+          return;
+        }
+        const filtered = state.kapItems.filter((it) => state.kapCategory === 'Tümü' || it.category === state.kapCategory);
+        if (filtered.length === 0) {
+          kapListContainer.innerHTML = `
+            <div class="rounded-2xl bg-[#121721] border border-white/[0.08] p-4 text-xs text-gray-300 leading-relaxed">
+              <p class="font-semibold text-[#ecd189] mb-1">${state.kapSymbol || 'Seçili hisse'} için bu filtrede KAP bildirimi bulunamadı.</p>
+              <p class="text-gray-400">Başka bir hisse kodu aratabilir veya resmi KAP sayfasından kontrol edebilirsin.</p>
+              <a href="https://www.kap.org.tr/tr/bildirim-sorgu" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3.5 py-2 rounded-xl text-xs font-bold gold-btn">Resmi KAP Sayfasını Aç</a>
+            </div>`;
+          return;
+        }
+        kapListContainer.innerHTML = filtered.map((it) => `
+          <div class="rounded-2xl bg-[#121721] border border-white/[0.08] p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-[#ecd189]">${it.symbol}</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white/[0.06] text-gray-200">${it.category}</span>
+              </div>
+              <span class="text-[10px] text-gray-400 tabular">${it.date || ''}</span>
+            </div>
+            <p class="text-xs text-gray-100 leading-relaxed">${it.title}</p>
+            <div class="flex items-center gap-2 pt-1">
+              <a href="${it.url}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold surface-pill text-gray-200">KAP'ta Oku</a>
+              <button type="button" data-kap-ask="${encodeURIComponent(it.symbol + ' son KAP bildirimini sade bir dille yorumla: ' + it.title)}" data-kap-sym="${it.symbol}" class="kap-ask-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#dfc073]/15 text-[#ecd189] border border-[#dfc073]/35 cursor-pointer">YZ'ye Sor</button>
+            </div>
+          </div>`).join('');
+      }
+
+      async function loadKapData(sym) {
+        const target = (sym || state.selectedSymbol || 'THYAO').trim().toUpperCase();
+        state.kapSymbol = target;
+        if (kapSymbolInput) kapSymbolInput.value = target;
+        state.kapLoading = true;
+        renderKapList();
+        try {
+          const headers = state.pin ? { 'X-App-Pin': state.pin } : {};
+          const res = await fetch(`/api/kap?symbol=${encodeURIComponent(target)}`, { headers });
+          if (res.ok) {
+            const data = await res.json();
+            state.kapItems = data.items || [];
+          } else {
+            state.kapItems = [];
+          }
+        } catch (err) {
+          state.kapItems = [];
+        } finally {
+          state.kapLoading = false;
+          renderKapList();
+        }
+      }
+
+      async function askAiBackend(question, sym) {
+        state.aiMessages.push({ role: 'user', text: question });
+        state.aiMessages.push({ role: 'ai', text: 'Analiz hazırlanıyor...' });
+        renderAiChat();
+        const idx = state.aiMessages.length - 1;
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          if (state.pin) headers['X-App-Pin'] = state.pin;
+          const res = await fetch('/api/ai', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ question, symbol: sym || state.selectedSymbol || '' }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            state.aiMessages[idx] = { role: 'ai', text: data.answer || buildLocalSummary(question) };
+          } else {
+            state.aiMessages[idx] = { role: 'ai', text: buildLocalSummary(question) };
+          }
+        } catch (err) {
+          state.aiMessages[idx] = { role: 'ai', text: buildLocalSummary(question) };
+        }
+        renderAiChat();
+      }
+
+      function jumpToAi(sym, customPrompt) {
         els.detailModal.classList.add('hidden');
         state.activeTab = 'ekstralar'; state.ekstralarSubTab = 'ai';
-        state.aiMessages.push({ role: 'user', text: `${sym} özeti` });
-        state.aiMessages.push({ role: 'ai', text: buildLocalSummary(sym) });
         updateViews();
+        const q = customPrompt || `${sym} için güncel fiyat, direnç, stop, EMA50, RSI ve son KAP durumunu kısaca değerlendir.`;
+        askAiBackend(q, sym);
       }
       els.askAiFromChartBtn.addEventListener('click', () => jumpToAi(state.selectedSymbol));
       els.detailAiBtn.addEventListener('click', () => jumpToAi(state.selectedSymbol));
@@ -907,17 +1005,50 @@
         if (btn) { state.selectedSymbol = btn.dataset.jumpSymbol; state.activeTab = 'bist'; updateViews(); }
       });
 
-      els.subTabKap.addEventListener('click', () => { state.ekstralarSubTab = 'kap'; updateViews(); });
+      els.subTabKap.addEventListener('click', () => {
+        state.ekstralarSubTab = 'kap';
+        updateViews();
+        if (!state.kapSymbol || state.kapSymbol !== state.selectedSymbol) loadKapData(state.selectedSymbol);
+      });
       els.subTabAi.addEventListener('click', () => { state.ekstralarSubTab = 'ai'; updateViews(); });
+
+      if (kapSearchForm) {
+        kapSearchForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const s = kapSymbolInput.value.trim().toUpperCase();
+          if (s) loadKapData(s);
+        });
+      }
+      document.querySelectorAll('.kap-cat-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.kapCategory = chip.dataset.kapCat;
+          document.querySelectorAll('.kap-cat-chip').forEach((c) => { c.classList.remove('pill-active'); c.classList.add('text-gray-300'); });
+          chip.classList.add('pill-active'); chip.classList.remove('text-gray-300');
+          renderKapList();
+        });
+      });
+      if (kapListContainer) {
+        kapListContainer.addEventListener('click', (e) => {
+          const btn = e.target.closest('.kap-ask-btn');
+          if (btn) jumpToAi(btn.dataset.kapSym, decodeURIComponent(btn.dataset.kapAsk));
+        });
+      }
+
+      // Ekstralar sekmesine geçince KAP'ı otomatik yükle
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.tab === 'ekstralar' && state.ekstralarSubTab === 'kap') {
+            loadKapData(state.selectedSymbol);
+          }
+        });
+      });
 
       els.aiForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const q = els.aiInput.value.trim();
         if (!q) return;
         els.aiInput.value = '';
-        state.aiMessages.push({ role: 'user', text: q });
-        state.aiMessages.push({ role: 'ai', text: buildLocalSummary(q) });
-        renderAiChat();
+        askAiBackend(q, state.selectedSymbol);
       });
 
       window.addEventListener('resize', () => { if (state.activeTab === 'bist' || state.activeTab === 'takip') renderChart(); });

@@ -5,12 +5,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 import numpy as np
 import pandas as pd
 import yfinance as yf
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel
 
 try:
     import borsapy as bp
@@ -141,10 +143,14 @@ BIST_SYMBOLS = [
     }
     for sym, name, sector in _RAW_BIST100
 ]
+SYMBOL_SET = {m["symbol"] for m in BIST_SYMBOLS}
 
 BASE_CACHE_TTL = 900  # 15 dk geçmiş mum önbelleği
 _BASE_CACHE: Dict[str, Any] = {"ts": 0.0, "stocks": [], "errors": []}
 _BASE_LOCK = threading.Lock()
+
+KAP_CACHE_TTL = 300  # 5 dk hisse bazlı KAP önbelleği
+_KAP_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
 
 # Arka planda tek WebSocket üzerinden canlı TradingView fiyat akışı
 _TV_LOCK = threading.Lock()
@@ -159,6 +165,11 @@ _TV_STATE: Dict[str, Any] = {
 
 app = FastAPI(title="BIST Spot — Kişisel Tarama", docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+class AiRequest(BaseModel):
+    question: str
+    symbol: Optional[str] = None
 
 
 def _tv_stream_worker() -> None:
@@ -408,7 +419,6 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
         base_stocks = _BASE_CACHE["stocks"]
         errors = list(_BASE_CACHE["errors"])
 
-    # TradingView canlı akışından gelen son fiyatları anında üzerine uygula
     with _TV_LOCK:
         tv_quotes = dict(_TV_QUOTES)
 
@@ -425,7 +435,6 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
                 item["changePct"] = round(float(q["change_percent"]), 2)
             if q.get("volume") is not None and q["volume"] > 0:
                 item["volumeText"] = format_volume(float(q["volume"]))
-            # Kırılım/Aday durumunu canlı fiyata göre güncelle
             res = item["resistance"]
             dist_to_res = ((res - live_price) / res * 100.0) if res > 0 else 0.0
             if live_price >= res:
@@ -483,6 +492,110 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
     }
 
 
+def classify_kap(title: str) -> str:
+    low = title.lower()
+    if any(k in low for k in ["iş ilişkisi", "sözleşme", "ihale", "sipariş", "anlaşma", "satış sözleşmesi"]):
+        return "İş İlişkisi"
+    if any(k in low for k in ["geri alım", "pay alım", "payların geri"]):
+        return "Geri Alım"
+    if any(k in low for k in ["finansal rapor", "bilanço", "faaliyet raporu", "sorumluluk beyanı", "gelir tablosu"]):
+        return "Bilanço"
+    if any(k in low for k in ["kar payı", "kâr payı", "temettü", "bedelsiz", "sermaye artır"]):
+        return "Temettü"
+    return "Genel"
+
+
+def fetch_kap_for_symbol(symbol: str, limit: int = 12) -> List[Dict[str, Any]]:
+    sym = symbol.strip().upper()
+    now = time.time()
+    cached = _KAP_CACHE.get(sym)
+    if cached and (now - cached[0]) < KAP_CACHE_TTL:
+        return cached[1]
+
+    items: List[Dict[str, Any]] = []
+    if bp is None:
+        return items
+
+    try:
+        news = bp.Ticker(sym).news
+        rows: List[Dict[str, Any]] = []
+        if isinstance(news, pd.DataFrame) and not news.empty:
+            rows = news.head(limit).to_dict(orient="records")
+        elif isinstance(news, list):
+            rows = [r for r in news[:limit] if isinstance(r, dict)]
+
+        for row in rows:
+            # Sütun adlarını esnek biçimde eşle
+            norm = {str(k).strip().lower(): v for k, v in row.items()}
+            title = str(
+                norm.get("title")
+                or norm.get("subject")
+                or norm.get("headline")
+                or norm.get("baslik")
+                or norm.get("başlık")
+                or norm.get("summary")
+                or ""
+            ).strip()
+            if not title:
+                continue
+            dt_val = (
+                norm.get("date")
+                or norm.get("datetime")
+                or norm.get("publishdate")
+                or norm.get("tarih")
+                or norm.get("time")
+                or ""
+            )
+            dt_str = str(dt_val).strip()[:16] if dt_val is not None else ""
+            url = str(norm.get("url") or norm.get("link") or "").strip()
+            if not url.startswith("http"):
+                url = "https://www.kap.org.tr/tr/bildirim-sorgu"
+            items.append({
+                "symbol": sym,
+                "date": dt_str,
+                "title": title,
+                "category": classify_kap(title),
+                "url": url,
+            })
+    except Exception:
+        pass
+
+    _KAP_CACHE[sym] = (now, items)
+    return items
+
+
+def call_gemini(prompt: str) -> Tuple[Optional[str], str]:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None, "NO_KEY"
+
+    models = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 600},
+    }
+
+    last_err = ""
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        try:
+            resp = httpx.post(url, json=payload, timeout=20.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                cands = data.get("candidates") or []
+                if cands:
+                    parts = (cands[0].get("content") or {}).get("parts") or []
+                    text = "".join(p.get("text", "") for p in parts).strip()
+                    if text:
+                        return text, ""
+            else:
+                last_err = f"HTTP {resp.status_code}"
+        except Exception as exc:
+            last_err = str(exc)
+
+    return None, last_err or "Gemini yanıt vermedi"
+
+
 @app.get("/")
 def serve_index() -> FileResponse:
     return FileResponse(BASE_DIR / "index.html")
@@ -528,6 +641,7 @@ def api_status() -> JSONResponse:
         "tvAuthActive": _TV_STATE["authActive"],
         "tvConnected": _TV_STATE["connected"],
         "tvQuotes": tv_count,
+        "geminiConfigured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         "tvError": _TV_STATE["error"],
     })
 
@@ -539,3 +653,97 @@ def api_scan(
 ) -> JSONResponse:
     check_pin(x_app_pin)
     return JSONResponse(build_payload(force=force))
+
+
+@app.get("/api/kap")
+def api_kap(
+    symbol: str = Query("THYAO"),
+    x_app_pin: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    check_pin(x_app_pin)
+    sym = symbol.strip().upper()
+    items = fetch_kap_for_symbol(sym, limit=15)
+    return JSONResponse({"symbol": sym, "items": items})
+
+
+@app.post("/api/ai")
+def api_ai(
+    req: AiRequest,
+    x_app_pin: Optional[str] = Header(default=None),
+) -> JSONResponse:
+    check_pin(x_app_pin)
+    question = (req.question or "").strip()
+    if not question:
+        return JSONResponse({"answer": "Lütfen bir hisse veya soru yaz.", "mode": "local"})
+
+    payload = build_payload(force=0)
+    stocks = payload.get("stocks") or []
+
+    # Soruda veya seçili parametrede hisse kodu bul
+    target_sym = (req.symbol or "").strip().upper()
+    q_up = question.upper()
+    for s in stocks:
+        if s["symbol"] in q_up:
+            target_sym = s["symbol"]
+            break
+
+    target_stock = next((s for s in stocks if s["symbol"] == target_sym), None)
+
+    # Bağlamı hazırla
+    context_lines = [
+        f"Tarih/Saat: {payload['updatedDate']} {payload['updatedAt']}",
+        f"BIST 100 Tarama Nabzı: %{payload['pulse']['pct']} ({payload['pulse']['label']}, {payload['pulse']['up']} yükselen / {payload['pulse']['down']} düşen)",
+    ]
+
+    if target_stock:
+        kap_items = fetch_kap_for_symbol(target_stock["symbol"], limit=3)
+        kap_text = "\n".join([f"- [{k['date']}] {k['title']}" for k in kap_items]) if kap_items else "Son KAP bildirimi çekilemedi."
+        context_lines.append(
+            f"\nSeçili Hisse: {target_stock['symbol']} ({target_stock['name']} · {target_stock['sector']})\n"
+            f"- Fiyat: ₺{target_stock['price']} ({target_stock['changePct']:+.2f}%)\n"
+            f"- Durum: {target_stock['badgeText']} ({target_stock['reason']})\n"
+            f"- 20G Direnç: ₺{target_stock['resistance']} | Teknik Stop: ₺{target_stock['stop']} ({target_stock['stopPct']:.2f}%)\n"
+            f"- POC: ₺{target_stock['poc']} | EMA50: ₺{target_stock['ema50']} | RSI(14): {target_stock['rsi']}\n"
+            f"- Hacim: {target_stock['volumeText']} ({target_stock['relVol']:.2f}x)\n"
+            f"- Son KAP Başlıkları:\n{kap_text}"
+        )
+    else:
+        breakouts = [s["symbol"] for s in stocks if s["badgeType"] == "KIRILIM"][:8]
+        candidates = [s["symbol"] for s in stocks if s["badgeType"] == "ADAY"][:8]
+        top_vol = [f"{s['symbol']} ({s['relVol']}x, {s['changePct']:+.2f}%)" for s in sorted(stocks, key=lambda x: -x["relVol"])[:6]]
+        context_lines.append(
+            f"- Kırılım hisseleri: {', '.join(breakouts) if breakouts else 'Yok'}\n"
+            f"- Aday hisseler: {', '.join(candidates) if candidates else 'Yok'}\n"
+            f"- En yüksek göreceli hacimler: {', '.join(top_vol)}"
+        )
+
+    prompt = (
+        "Sen kişisel bir Borsa İstanbul (BIST) teknik tarama asistanısın. "
+        "Sadece aşağıda verilen gerçek verilere dayanarak sade, anlaşılır ve kısa Türkçe yanıt ver (en fazla 6-8 satır, madde işaretli olabilir). "
+        "Veride olmayan rakam uydurma. Kesin al/sat tavsiyesi verme; sonunda tek kısa cümleyle bilgilendirme amaçlı olduğunu belirt.\n\n"
+        + "\n".join(context_lines)
+        + f"\n\nKullanıcı sorusu: {question}"
+    )
+
+    ai_text, err = call_gemini(prompt)
+    if ai_text:
+        return JSONResponse({"answer": ai_text, "mode": "gemini"})
+
+    # GEMINI_API_KEY yoksa veya hata olursa yerel özet dön
+    if target_stock:
+        fallback = (
+            f"{target_stock['symbol']} ({target_stock['name']}) — Teknik Özet:\n"
+            f"• Fiyat: ₺{target_stock['price']} ({target_stock['changePct']:+.2f}%)\n"
+            f"• Durum: {target_stock['badgeText']} ({target_stock['reason']})\n"
+            f"• Direnç: ₺{target_stock['resistance']} · Stop: ₺{target_stock['stop']} ({target_stock['stopPct']:.2f}%)\n"
+            f"• EMA50: ₺{target_stock['ema50']} · RSI(14): {target_stock['rsi']} · Hacim: {target_stock['relVol']:.2f}x"
+        )
+    else:
+        fallback = "Listeden bir hisse kodu yazabilir veya grafikteki 'YZ'ye Sor' düğmesine basabilirsin."
+
+    if err == "NO_KEY":
+        fallback += "\n\n(Not: Gerçek yapay zekâ yorumu için Render → Environment bölümüne GEMINI_API_KEY eklemen yeterli.)"
+    elif err:
+        fallback += f"\n\n(Not: Yapay zekâ bağlantısı geçici hata verdi: {err})"
+
+    return JSONResponse({"answer": fallback, "mode": "local"})
