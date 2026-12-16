@@ -109,7 +109,9 @@ def download(symbols):
 def snapshot(meta, symbols):
     global _next
     with _lock:
-        if time.monotonic() >= _next:
+        if time.monotonic() >= _next or _cache.keys() - symbols:
+            for removed in _cache.keys() - symbols:
+                del _cache[removed]
             try:
                 fresh = download(symbols)
             except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as exc:
@@ -122,16 +124,19 @@ def snapshot(meta, symbols):
                     _cache[symbol] = dict(new, stale=False)
                 elif old:
                     _cache[symbol] = dict(old, stale=True)
-            _next = time.monotonic() + (900 if len(fresh) == len(symbols) else 90)
+            _next = time.monotonic() + (1800 if len(fresh) == len(symbols) else 120)
         data = _cache.get(meta["symbol"])
         if not data:
             return None
         coverage = sum(not v["stale"] for v in _cache.values())
     finance = meta["sector"] in ("Bankacılık", "Sigorta & Finans")
+    excluded = INDUSTRIAL if finance or meta["sector"] == "Diğer" else set()
+    if meta["sector"] in ("GYO", "Holding"):
+        excluded = {"enterprise_value_ebitda_ttm", "price_sales_ratio"}
     groups = {}
     for title, fields in GROUPS.items():
         groups[title] = [{"key": k, "label": label, "value": data["values"][k], "unit": unit}
-                         for k, label, unit in fields if not finance or k not in INDUSTRIAL]
+                         for k, label, unit in fields if k not in excluded]
     items = [item for group in groups.values() for item in group]
     return {**{k: v for k, v in data.items() if k != "values"}, "groups": groups,
             "source": SOURCE, "coverage": coverage, "universe": len(symbols), "finance": finance,
@@ -142,7 +147,7 @@ def snapshot(meta, symbols):
 def summary(data):
     if not data or data["stale"] or data["oldPeriod"]:
         return "Güncel temel veri doğrulanamadı. Temel oran tahmin etme."
-    lines = [f"TradingView, çeyrek sonu {data['quarter']}, mali yıl sonu {data['year']}. Eksik oranları tahmin etme."]
+    lines = ["Farklı dönem veya para birimlerini birleştirme. Büyüme reel olarak doğrulanmadı.", f"TradingView, çeyrek sonu {data['quarter']}, mali yıl sonu {data['year']}. Eksik oranları tahmin etme."]
     for title, items in data["groups"].items():
         lines.append(title + " — " + ", ".join(
             f"{i['label']} {i['value']:.8g} {i['unit']}" for i in items if i["value"] is not None))

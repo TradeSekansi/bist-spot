@@ -329,6 +329,7 @@
               <button type="button" data-kap-cat="Geri Alım" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Geri Alım</button>
               <button type="button" data-kap-cat="Bilanço" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Bilanço</button>
               <button type="button" data-kap-cat="Temettü" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Temettü</button>
+              <button type="button" data-kap-cat="Sermaye" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Sermaye</button>
             </div>
           </div>
           <div id="kapListContainer" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pb-4 space-y-2"></div>
@@ -386,12 +387,14 @@
           <button id="closeDetailBtn" type="button" class="btn-steel w-7 h-7 text-[#98a0b0] hover:text-white flex items-center justify-center text-xs cursor-pointer shrink-0">✕</button>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 mt-3 text-xs font-semibold">
+        <div class="grid grid-cols-3 gap-1.5 mt-3 text-[11px] font-semibold">
           <button id="technicalTab" type="button" class="btn-steel-gold py-2">Teknik analiz</button>
           <button id="fundTab" type="button" class="btn-steel py-2">Temel analiz</button>
+          <button id="eventsTab" type="button" class="btn-steel py-2">Şirket olayları</button>
         </div>
         <section id="fundView" class="hidden text-xs" aria-live="polite"></section>
         <section id="techView">
+          <p id="feedStamp" class="text-[10px] text-[#98a0b0] mt-2 leading-relaxed"></p>
         <!-- Trap / Warning Banner -->
         <div id="detailTrapBox" class="hidden mt-2.5 px-3 py-2 rounded-[2px] bg-rose-500/10 border border-rose-500/35 text-[11px] text-rose-200 leading-snug"></div>
         <div id="detailRsiWarnBox" class="hidden mt-2 px-3 py-1.5 rounded-[2px] bg-amber-500/10 border border-amber-500/35 text-[11px] text-amber-200 leading-snug"></div>
@@ -634,6 +637,8 @@
           state.stocks = data.stocks || [];
           state.pulse = data.pulse || null;
           state.updatedAt = data.updatedAt || '—';
+          state.indexText = (data.indexFallback ? 'Yedek liste' : 'Borsa İstanbul') +
+            (data.indexDate ? ' · ' + data.indexDate.split('-').reverse().join('.') : '');
           state.sourceNote = data.sourceNote || 'Günlük veri';
           state.sessionMode = data.sessionMode || 'CLOSED';
 
@@ -1070,17 +1075,86 @@
         parent.appendChild(node);
         return node;
       }
-      async function selectDetailTab(fund) {
+      const eventsTab = document.getElementById('eventsTab');
+      const noteClass = 'mt-2 text-[11px] leading-relaxed text-[#98a0b0]';
+      const localDate = value => value ? value.slice(0,10).split('-').reverse().join('.') : '—';
+      const stamp = value => value ? localDate(value) + ' ' + value.slice(11,16) + ' TSİ' : '—';
+      function panelButton(parent, label, id) {
+        const button = document.createElement('button');
+        button.id = id;
+        button.className = 'btn-steel w-full py-2 mt-2 text-xs font-semibold text-[#ebd089]';
+        button.textContent = label;
+        parent.appendChild(button);
+        return button;
+      }
+      function showDataPanel(label, kind, request, symbol, snapshot) {
+        const button = panelButton(fundView, label, kind + 'Btn');
+        const box = addFundNode(fundView, 'text-xs', '');
+        button.onclick = async () => {
+          button.disabled = true;
+          box.textContent = 'Yükleniyor…';
+          try {
+            const headers = state.pin ? {'X-App-Pin': state.pin} : {};
+            const response = await fetch('/api/company?' + new URLSearchParams({symbol,kind}), {headers});
+            if (!response.ok) throw new Error();
+            const result = await response.json();
+            if (request !== fundRequest || result.symbol !== symbol) return;
+            box.replaceChildren();
+            const compare = kind === 'compare';
+            const rows = compare ? result.rows : result.data;
+            if (!rows?.length) throw new Error();
+            if (compare && (snapshot.quarter !== result.period || snapshot.fetched !== result.tvFetched)) {
+              box.textContent = 'Finansallar güncellendi. Temel analiz sekmesini yeniden aç.';
+              return;
+            }
+            if (result.stale) addFundNode(box, 'mt-2 text-amber-300', 'Güncellenemedi · Önceki kayıt');
+            addFundNode(box, noteClass, (kind === 'calendar' ? 'KAP' : 'İş Yatırım') + ' · Alınma ' + stamp(result.fetched));
+            if (compare) addFundNode(box, noteClass, localDate(result.period) + ' · TL · Fark, İş Yatırım değerine göredir. Konsolidasyon ve düzeltmeler farklı olabilir.');
+            for (const row of rows) {
+              const card = addFundNode(box, 'panel-sharp p-2.5 mt-1.5 leading-relaxed', '');
+              const title = (value) => addFundNode(card, 'font-semibold text-[#ebd089]', value);
+              const line = (value) => addFundNode(card, 'text-[11px] text-[#d5dbe6]', value);
+              const pct = value => value == null ? '—' : '%' + value.toLocaleString('tr-TR', {maximumFractionDigits:3});
+              if (compare) {
+                title(row.label + ' · Fark ' + pct(row.difference));
+                line('TradingView · ' + fundNumber(row.tv,'TL'));
+                line('İş Yatırım · ' + fundNumber(row.investment,'TL'));
+              } else if (kind === 'calendar') {
+                title(row.Subject + ' · ' + row.Year + ' ' + row.Period);
+                line(row.StartDate + ' – ' + row.EndDate);
+              } else if (kind === 'dividends') {
+                title(row.date);
+                line('Hisse başına ' + (row.Amount == null ? '—' : row.Amount.toLocaleString('tr-TR',{maximumFractionDigits:6}) + ' ₺') + ' · Brüt oran ' + pct(row.GrossRate));
+              } else {
+                title(row.date + ' · Sermaye ' + fundNumber(row.Capital,'TL'));
+                line('Bedelli ' + pct(row.RightsIssue) + ' · Bedelsiz ' + pct(row.BonusFromCapital) + ' · Kâr payından ' + pct(row.BonusFromDividend));
+              }
+            }
+          } catch {
+            box.textContent = 'Kayıt doğrulanamadı. Yeniden denemek için başlığa dokun.';
+          } finally { button.disabled = false; }
+        };
+      }
+      async function selectDetailTab(fund, events = false) {
         const request = ++fundRequest;
-        techView.hidden = fund;
-        fundView.classList.toggle('hidden', !fund);
-        for (const [button, active] of [[fundTab, fund], [techTab, !fund]]) {
+        const tech = !fund && !events;
+        techView.hidden = !tech;
+        fundView.classList.toggle('hidden', tech);
+        for (const [button, active] of [[fundTab, fund], [techTab, tech], [eventsTab, events]]) {
           button.className = (active ? 'btn-steel-gold' : 'btn-steel') + ' py-2';
           button.setAttribute('aria-pressed', String(active));
         }
         els.detailModal.firstElementChild.scrollTop = 0;
-        if (!fund) return;
-        const symbol = state.selectedSymbol;
+        if (tech) return;
+        const symbol = els.detailModal.dataset.symbol;
+        if (events) {
+          fundView.replaceChildren();
+          addFundNode(fundView, noteClass, 'Takvim, beklenen bildirim aralığını gösterir. Kesin yayın tarihini KAP’tan kontrol et.');
+          showDataPanel('Beklenen bildirim takvimi', 'calendar', request, symbol);
+          showDataPanel('Temettü geçmişi', 'dividends', request, symbol);
+          showDataPanel('Sermaye artırımları', 'splits', request, symbol);
+          return;
+        }
         fundView.textContent = 'Finansal tablolar alınıyor…';
         try {
           const headers = state.pin ? {'X-App-Pin': state.pin} : {};
@@ -1096,6 +1170,8 @@
           addFundNode(fundView, note, data.source + ' · ' + day(data.fetched.slice(0,10)) + ' ' + data.fetched.slice(11,16) + ' TSİ');
           if (data.stale || data.oldPeriod) addFundNode(fundView, 'mt-2 text-amber-300',
             data.stale ? 'Güncelleme başarısız. Son kayıt gösteriliyor.' : 'Rapor dönemi 150 günden eski.');
+          showDataPanel('Bilançoyu İş Yatırım ile karşılaştır', 'compare', request, symbol, data);
+          addFundNode(fundView, note, 'Çeyrek gelirleri TradingView’den tek dönem olarak alınır. Yıllık büyüme oranları için TMS 29 uyumu doğrulanmadı.');
           if (data.finance) addFundNode(fundView, note, 'Finans kuruluşlarına özel gösterge seçimi');
           if (data.available < data.total) addFundNode(fundView, note, '— işareti, kaynağın değer vermediği alanları gösterir.');
           const profit = data.groups['Son 12 ay'].find(x => x.key === 'net_income_ttm')?.value;
@@ -1113,6 +1189,7 @@
           if (request === fundRequest) fundView.textContent = 'Temel veri alınamadı. Tekrar denemek için Temel analiz’e dokun.';
         }
       }
+      eventsTab.onclick = () => selectDetailTab(false, true);
       fundTab.onclick = () => selectDetailTab(true);
       techTab.onclick = () => selectDetailTab(false);
 
@@ -1126,6 +1203,10 @@
         els.detailBadge.textContent = st.badgeText;
         els.detailBadge.className = `px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border ${badgeStyle(st.badgeType)}`;
         els.detailSessionTag.textContent = st.closePending ? `Son mum · ${st.barDate}` : st.isIntraday ? `Seans İçi · ${st.barDate}` : `Kapanış · ${st.barDate}`;
+        els.detailModal.dataset.symbol = st.symbol;
+        document.getElementById('feedStamp').textContent =
+          (st.tvApplied ? 'TradingView · İşlem ' + st.tradeAt + ' · Alınma ' + st.receivedAt + ' TSİ · Taramada ' + Math.floor(st.tradeAgeSec / 60) + ' dk ' + st.tradeAgeSec % 60 + ' sn önce' : 'Yahoo Finance · Günlük mum ' + st.barDate) +
+          ' · Endeks ' + state.indexText;
         els.detailName.textContent = `${st.name} · ${st.sector}`;
 
         if (st.trapRisk && st.trapReasons && st.trapReasons.length > 0) {
@@ -1344,7 +1425,7 @@
         els.detailModal.classList.add('hidden');
         state.activeTab = 'ekstralar'; state.ekstralarSubTab = 'ai';
         updateViews();
-        const q = customPrompt || `${sym} için güncel fiyat, onay kapıları, risk referansları, RS60 ve son KAP durumunu kısaca değerlendir.`;
+        const q = customPrompt || `${sym} için güncel fiyat, onay kapıları, risk referansları, RS60, temel finansallar ve son KAP durumunu kısaca değerlendir.`;
         askAiBackend(q, sym);
       }
       els.askAiFromChartBtn.addEventListener('click', () => jumpToAi(state.selectedSymbol));

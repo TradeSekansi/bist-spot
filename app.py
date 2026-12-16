@@ -1,3 +1,4 @@
+import market_data as md
 import fundamentals
 import math
 import os
@@ -148,6 +149,40 @@ BIST_SYMBOLS = [
 ]
 SYMBOL_SET = {m["symbol"] for m in BIST_SYMBOLS}
 
+_FALLBACK = tuple(BIST_SYMBOLS)
+_INDEX_DATE = None
+_INDEX_NEXT = 0.0
+_INDEX_FAILED = False
+
+
+def refresh_index():
+    """Called from the stream worker. Swap lists only after full validation."""
+    global BIST_SYMBOLS, SYMBOL_SET, BIST30_SET, _INDEX_DATE, _INDEX_NEXT, _INDEX_FAILED
+    if time.monotonic() < _INDEX_NEXT:
+        return
+    try:
+        response = httpx.get(md.INDEX_URL, timeout=8, follow_redirects=True)
+        response.raise_for_status()
+        rows, date = md.constituents(response.content.decode("utf-8-sig", errors="replace"),
+                                     _FALLBACK, datetime.now(TR_TZ).date())
+        if _INDEX_DATE and date < _INDEX_DATE:
+            raise ValueError("Eski liste")
+    except (httpx.HTTPError, ValueError):
+        _INDEX_FAILED = True
+        _INDEX_NEXT = time.monotonic() + 1800
+        return
+    symbols = {m["symbol"] for m in rows}
+    with _BASE_LOCK:
+        if symbols != SYMBOL_SET:
+            _BASE_CACHE.update(phase=None, dfs={}, current=set())
+        SYMBOL_SET = symbols
+        BIST30_SET = {m["symbol"] for m in rows if m["bist30"]}
+        BIST_SYMBOLS = rows
+        _INDEX_DATE = date
+        _INDEX_FAILED = False
+    _INDEX_NEXT = time.monotonic() + 21600
+
+
 BASE_CACHE_TTL = 900  # 15 dk geçmiş mum ve XU100 önbelleği
 _BASE_CACHE: Dict[str, Any] = {
     "ts": 0.0,
@@ -252,6 +287,7 @@ def get_session_state(now_tr: Optional[datetime] = None) -> Dict[str, Any]:
 
 
 def _tv_stream_worker() -> None:
+    refresh_index()
     if bp is None:
         _TV_STATE["error"] = "borsapy yüklü değil"
         return
@@ -287,7 +323,12 @@ def _tv_stream_worker() -> None:
                 if last is None or last <= 0:
                     return
                 now_ts = time.time()
+                trade_ts = md.trade_time(quote.get("timestamp"), now_ts)
+                if trade_ts is None or sym not in SYMBOL_SET:
+                    return
                 with _TV_LOCK:
+                    if _TV_QUOTES.get(sym, {}).get("tradeTs", 0) > trade_ts:
+                        return
                     _TV_QUOTES[sym] = {
                         "last": last,
                         "open": safe_float(quote.get("open")),
@@ -295,19 +336,27 @@ def _tv_stream_worker() -> None:
                         "low": safe_float(quote.get("low")),
                         "change_percent": safe_float(quote.get("change_percent")),
                         "volume": safe_float(quote.get("volume")),
-                        "ts": now_ts,
+                        "ts": now_ts, "tradeTs": trade_ts,
                     }
                     _TV_STATE["lastQuoteAt"] = now_ts
 
             stream.on_any_quote(on_quote)
-            for m in BIST_SYMBOLS:
-                try:
-                    stream.subscribe(m["symbol"])
-                except Exception:
-                    pass
-                time.sleep(0.05)
-
+            active = set()
             while True:
+                refresh_index()
+                desired = SYMBOL_SET.copy()
+                for sym in active - desired:
+                    stream.unsubscribe(sym)
+                    active.remove(sym)
+                    with _TV_LOCK:
+                        _TV_QUOTES.pop(sym, None)
+                for sym in sorted(desired - active):
+                    try:
+                        stream.subscribe(sym)
+                        active.add(sym)
+                    except Exception:
+                        continue
+                    time.sleep(0.05)
                 time.sleep(30)
         except Exception as exc:
             _TV_STATE["connected"] = False
@@ -526,8 +575,8 @@ def merge_live_bar(
         return df, False, False, True
 
     # Kotasyon güncellik kontrolü (seans içi en fazla 20 dk taze kotasyon kabul edilir)
-    q_ts = live_quote.get("ts") or 0.0
-    if q_ts > 0 and (time.time() - q_ts) > 20 * 60:
+    q_ts = md.trade_time(live_quote.get("tradeTs"), time.time())
+    if q_ts is None or datetime.fromtimestamp(q_ts, TR_TZ).date() != session["today"]:
         return df, is_intraday and (last_bar_date == today_ts), False, True
 
     live_price = float(live_quote["last"])
@@ -820,6 +869,9 @@ def analyze_symbol(
         "barDate": last_bar_date_str,
         "closePending": waiting,
         "tvApplied": tv_applied,
+        "tradeAgeSec": max(0, int(time.time() - live_quote["tradeTs"])) if tv_applied else None,
+        "tradeAt": datetime.fromtimestamp(live_quote["tradeTs"], TR_TZ).strftime("%H:%M:%S") if tv_applied else None,
+        "receivedAt": datetime.fromtimestamp(live_quote["ts"], TR_TZ).strftime("%H:%M:%S") if tv_applied else None,
         "gates": {
             "resistance": gate_res,
             "volume": gate_vol,
@@ -981,6 +1033,8 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
         eligible = ready and phase == _BASE_CACHE["phase"]
         valid = _BASE_CACHE["current"] if eligible else set()
         index_pending = not (eligible and _BASE_CACHE["index_ok"])
+        members = BIST_SYMBOLS
+        list_date, failed = _INDEX_DATE, _INDEX_FAILED
         cached_dfs = dict(_BASE_CACHE["dfs"])
         xu100_closes = _BASE_CACHE["xu100"]
         errors = list(_BASE_CACHE["errors"])
@@ -990,7 +1044,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
 
     merged: List[Dict[str, Any]] = []
     tv_applied = 0
-    for meta in BIST_SYMBOLS:
+    for meta in members:
         base_df = cached_dfs.get(meta["symbol"])
         if base_df is None:
             continue
@@ -1027,9 +1081,7 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
     ]
     sectors.sort(key=lambda s: -s["pct"])
 
-    if tv_applied > 0 and _TV_STATE["authActive"]:
-        source_note = f"TradingView Canlı ({tv_applied}) · {sess['label']}"
-    elif tv_applied > 0:
+    if tv_applied > 0:
         source_note = f"TradingView Akış ({tv_applied}) · {sess['label']}"
     else:
         source_note = f"Günlük Veri ({len(merged)}) · {sess['label']}"
@@ -1043,6 +1095,8 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
         "sessionMode": sess["code"],
         "sessionLabel": sess["label"],
         "sourceNote": source_note,
+        "indexDate": list_date,
+        "indexFallback": failed or not list_date,
         "stocks": merged,
         "pulse": {
             "pct": pulse_pct,
@@ -1056,14 +1110,16 @@ def build_payload(force: int = 0) -> Dict[str, Any]:
 
 
 def classify_kap(title: str) -> str:
-    low = title.lower()
+    low = title.replace("İ", "i").replace("I", "ı").lower()
+    if any(k in low for k in ("bedelli", "bedelsiz", "sermaye art", "sermaye azalt", "rüçhan")):
+        return "Sermaye"
     if any(k in low for k in ["iş ilişkisi", "sözleşme", "ihale", "sipariş", "anlaşma", "satış sözleşmesi"]):
         return "İş İlişkisi"
     if any(k in low for k in ["geri alım", "pay alım", "payların geri"]):
         return "Geri Alım"
-    if any(k in low for k in ["finansal rapor", "bilanço", "faaliyet raporu", "sorumluluk beyanı", "gelir tablosu"]):
+    if any(k in low for k in ["finansal rapor", "bilanço", "gelir tablosu", "finansal tablo"]):
         return "Bilanço"
-    if any(k in low for k in ["kar payı", "kâr payı", "temettü", "bedelsiz", "sermaye artır"]):
+    if any(k in low for k in ["kar payı", "kâr payı", "temettü", "kar dağıt", "kâr dağıt"]):
         return "Temettü"
     return "Genel"
 
@@ -1073,7 +1129,7 @@ def fetch_kap_for_symbol(symbol: str, limit: int = 12) -> List[Dict[str, Any]]:
     now = time.time()
     cached = _KAP_CACHE.get(sym)
     if cached and (now - cached[0]) < KAP_CACHE_TTL:
-        return cached[1]
+        return cached[1][:limit]
 
     items: List[Dict[str, Any]] = []
     if bp is None:
@@ -1083,9 +1139,9 @@ def fetch_kap_for_symbol(symbol: str, limit: int = 12) -> List[Dict[str, Any]]:
         news = bp.Ticker(sym).news
         rows: List[Dict[str, Any]] = []
         if isinstance(news, pd.DataFrame) and not news.empty:
-            rows = news.head(limit).to_dict(orient="records")
+            rows = news.head(max(15, limit)).to_dict(orient="records")
         elif isinstance(news, list):
-            rows = [r for r in news[:limit] if isinstance(r, dict)]
+            rows = [r for r in news[:max(15, limit)] if isinstance(r, dict)]
 
         for row in rows:
             norm = {str(k).strip().lower(): v for k, v in row.items()}
@@ -1123,7 +1179,7 @@ def fetch_kap_for_symbol(symbol: str, limit: int = 12) -> List[Dict[str, Any]]:
         pass
 
     _KAP_CACHE[sym] = (now, items)
-    return items
+    return items[:limit]
 
 
 def call_gemini(prompt: str) -> Tuple[Optional[str], str]:
@@ -1203,7 +1259,7 @@ def api_status() -> JSONResponse:
         has_xu100 = _BASE_CACHE["xu100"] is not None
     sess = get_session_state()
     return JSONResponse({
-        "version": "hibrit-v3.1",
+        "version": "hibrit-v3.2",
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:12],
         "stocksCached": cached_count,
         "xu100Loaded": has_xu100,
@@ -1211,6 +1267,8 @@ def api_status() -> JSONResponse:
         "tvAuthActive": _TV_STATE["authActive"],
         "tvConnected": _TV_STATE["connected"],
         "tvQuotes": tv_count,
+        "indexDate": _INDEX_DATE,
+        "indexFallback": _INDEX_FAILED or not _INDEX_DATE,
         "geminiConfigured": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         "tvError": _TV_STATE["error"],
     })
@@ -1241,6 +1299,26 @@ def api_fundamentals(symbol: str, x_app_pin: Optional[str] = Header(default=None
     return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
 
 
+@app.get("/api/company")
+def api_company(symbol: str, kind: str = Query(pattern="^(calendar|dividends|splits|compare)$"),
+                x_app_pin: Optional[str] = Header(default=None)):
+    check_pin(x_app_pin)
+    sym = symbol.strip().upper()
+    meta = next((m for m in BIST_SYMBOLS if m["symbol"] == sym), None)
+    if not meta:
+        raise HTTPException(404, "Şirket bulunamadı")
+    if kind == "compare":
+        snapshot = company_snapshot(sym)
+        if not snapshot:
+            raise HTTPException(503, "Bilanço alınamadı")
+        result = md.comparison(meta, snapshot)
+    else:
+        result = md.cached((sym, kind), lambda: md.events(bp.Ticker(sym), kind),
+                           21600 if kind == "calendar" else 86400)
+        result = dict(result, symbol=sym, kind=kind)
+    return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/api/kap")
 def api_kap(
     symbol: str = Query("THYAO"),
@@ -1248,6 +1326,8 @@ def api_kap(
 ) -> JSONResponse:
     check_pin(x_app_pin)
     sym = symbol.strip().upper()
+    if sym not in SYMBOL_SET:
+        raise HTTPException(404, "Şirket bulunamadı")
     items = fetch_kap_for_symbol(sym, limit=15)
     return JSONResponse({"symbol": sym, "items": items})
 
