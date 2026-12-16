@@ -6,70 +6,195 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="BIST Spot" />
-  <meta name="theme-color" content="#0a0d12" />
+  <meta name="theme-color" content="#07080a" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <title>BIST Spot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: dark;
+      --bg-base: #07080a;
+      --bg-panel: #0d0f14;
+      --bg-elevated: #12151c;
+      --bg-control: #161a23;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --gold: #d6b25e;
+      --gold-bright: #ebd089;
+      --gold-dim: rgba(214, 178, 94, 0.14);
+      --gold-line: rgba(214, 178, 94, 0.48);
+      --text-primary: #f2f4f8;
+      --text-secondary: #98a0b0;
+      --text-muted: #5d6575;
+      --up: #10b981;
+      --up-bright: #34d399;
+      --down: #f43f5e;
+      --down-bright: #fb7185;
+    }
+
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #0a0d12; color: #f3f4f6;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      overflow: hidden; overscroll-behavior: none;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow: hidden;
+      overscroll-behavior: none;
     }
+
+    ::selection { background: rgba(214, 178, 94, 0.28); color: #fff; }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
     .tabular { font-variant-numeric: tabular-nums; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    .gold-btn { background: linear-gradient(180deg, #dfc073 0%, #c19f4f 100%); color: #101318; }
-    .gold-btn:active { transform: scale(0.96); }
-    .surface-pill { background: #141922; border: 1px solid rgba(255, 255, 255, 0.08); }
-    .pill-active { background: rgba(223, 192, 115, 0.16); border-color: rgba(223, 192, 115, 0.55); color: #ecd189; }
+
+    /* Machined Primary Brass Button */
+    .btn-brass {
+      background: linear-gradient(180deg, #e5c678 0%, #c8a24b 100%);
+      color: #090a0d;
+      border: 1px solid #8f702d;
+      box-shadow: inset 0 1px 0 rgba(255, 250, 232, 0.45), 0 1px 3px rgba(0, 0, 0, 0.65);
+      border-radius: 3px;
+      transition: filter 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-brass:hover { filter: brightness(1.06); }
+    .btn-brass:active { transform: translateY(1px); filter: brightness(0.96); }
+
+    /* Machined Gunmetal Instrument Button */
+    .btn-steel {
+      background: linear-gradient(180deg, #191d27 0%, #12151c 100%);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5);
+      border-radius: 3px;
+      transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, transform 120ms ease, color 150ms ease;
+    }
+    .btn-steel:hover { border-color: rgba(255, 255, 255, 0.22); }
+    .btn-steel:active { transform: translateY(1px); background: #0f1218; }
+
+    .btn-steel-gold {
+      background: linear-gradient(180deg, #1b1a15 0%, #13120e 100%);
+      color: var(--gold-bright);
+      border: 1px solid rgba(214, 178, 94, 0.45);
+      box-shadow: inset 0 1px 0 rgba(235, 208, 137, 0.12), 0 1px 2px rgba(0, 0, 0, 0.55);
+      border-radius: 3px;
+      transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, transform 120ms ease;
+    }
+    .btn-steel-gold:hover { border-color: rgba(235, 208, 137, 0.72); }
+    .btn-steel-gold:active { transform: translateY(1px); }
+
+    /* Sharp Filter & Tab Chips */
+    .chip-sharp {
+      background: #101319;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: var(--text-secondary);
+      border-radius: 2px;
+      transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+    }
+    .chip-sharp:hover { border-color: rgba(255, 255, 255, 0.18); color: var(--text-primary); }
+    .chip-active {
+      background: rgba(214, 178, 94, 0.12);
+      border-color: rgba(214, 178, 94, 0.62);
+      color: var(--gold-bright);
+      box-shadow: inset 0 1px 0 rgba(235, 208, 137, 0.14);
+    }
+
+    /* Architectural Card Surface */
+    .panel-sharp {
+      background: linear-gradient(180deg, #10131a 0%, #0c0e13 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      border-radius: 3px;
+    }
+
+    /* Precision Input */
+    .input-sharp {
+      background: #0b0d12;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+      color: var(--text-primary);
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .input-sharp:focus {
+      outline: none;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 1px rgba(214, 178, 94, 0.25);
+    }
+
+    /* Selected Row */
+    .row-selected {
+      background: linear-gradient(90deg, rgba(214, 178, 94, 0.11) 0%, rgba(18, 21, 28, 0.7) 42%, rgba(13, 15, 20, 0.4) 100%);
+      box-shadow: inset 2px 0 0 var(--gold);
+    }
+
     .drag-handle-area { touch-action: none; user-select: none; }
+
     @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     .animate-spin-fast { animation: spinSlow 0.65s linear infinite; }
-    @keyframes fadeSlide { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    .fade-in { animation: fadeSlide 0.16s ease-out; }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in { animation: fadeSlide 0.15s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .fade-in, .animate-spin-fast { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
-<body class="bg-[#0a0d12]">
-  <div id="appShell" class="fixed inset-0 mx-auto w-full max-w-[440px] flex flex-col bg-[#0a0d12] sm:border-x sm:border-white/10 shadow-2xl overflow-hidden">
+<body class="bg-[#07080a]">
+  <div id="appShell" class="fixed inset-0 mx-auto w-full max-w-[440px] flex flex-col bg-[#07080a] sm:border-x sm:border-white/[0.09] overflow-hidden">
 
     <!-- Optional Personal PIN Lock Screen -->
-    <div id="pinOverlay" class="hidden absolute inset-0 z-50 bg-[#0a0d12] flex flex-col items-center justify-center px-6 text-center">
-      <div class="w-12 h-12 rounded-2xl bg-[#151c27] border border-[#dfc073]/40 flex items-center justify-center mb-3 text-[#ecd189] font-bold text-lg">₺</div>
-      <h2 class="text-lg font-bold text-white">BIST Spot Kişisel Kilit</h2>
-      <p class="text-xs text-gray-400 mt-1">Devam etmek için Render'da belirlediğin erişim şifresini gir.</p>
-      <form id="pinForm" class="w-full max-w-[260px] mt-4 space-y-2.5">
-        <input id="pinInput" type="password" placeholder="Erişim şifresi" class="w-full rounded-xl bg-[#141a24] border border-white/15 px-3.5 py-2.5 text-sm text-center text-white focus:outline-none focus:border-[#dfc073]" />
-        <button type="submit" class="gold-btn w-full py-2.5 rounded-xl text-xs font-bold cursor-pointer">Giriş Yap</button>
+    <div id="pinOverlay" class="hidden absolute inset-0 z-50 bg-[#07080a] flex flex-col items-center justify-center px-6 text-center">
+      <div class="w-11 h-11 rounded-[3px] bg-[#12151c] border border-[#d6b25e]/50 flex items-center justify-center mb-4 text-[#ebd089] font-mono-num font-bold text-base shadow-[inset_0_1px_0_rgba(235,208,137,0.2)]">₺</div>
+      <h2 class="text-base font-semibold tracking-tight text-white">BIST Spot Erişim Kilidi</h2>
+      <p class="text-xs text-[#8f97a8] mt-1.5 max-w-[240px]">Devam etmek için kişisel erişim şifreni gir.</p>
+      <form id="pinForm" class="w-full max-w-[260px] mt-5 space-y-2.5">
+        <input id="pinInput" type="password" placeholder="Erişim şifresi" class="input-sharp w-full px-3.5 py-2.5 text-sm text-center font-mono-num" />
+        <button type="submit" class="btn-brass w-full py-2.5 text-xs font-bold tracking-wide cursor-pointer">Giriş Yap</button>
         <p id="pinError" class="hidden text-xs text-rose-400"></p>
       </form>
     </div>
 
-    <!-- Toast Feedback -->
-    <div id="toast" style="top: calc(env(safe-area-inset-top) + 12px);" class="pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-[#1a222e] border border-[#dfc073]/40 text-xs font-medium text-white shadow-xl opacity-0 transition-opacity duration-200"></div>
+    <!-- Sharp Toast Feedback -->
+    <div id="toast" style="top: calc(env(safe-area-inset-top) + 10px);" class="pointer-events-none fixed left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-[2px] bg-[#141820] border border-[#d6b25e]/55 text-[11px] font-medium text-[#f2f4f8] tracking-tight shadow-[0_8px_24px_rgba(0,0,0,0.75)] opacity-0 transition-opacity duration-200 whitespace-nowrap"></div>
 
-    <!-- TOP BAR -->
-    <header class="shrink-0 bg-[#0a0d12] border-b border-white/[0.06]" style="padding-top: env(safe-area-inset-top);">
-      <div class="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
+    <!-- TOP COMMAND BAR -->
+    <header class="shrink-0 bg-[#07080a] border-b border-white/[0.08]" style="padding-top: env(safe-area-inset-top);">
+      <div class="px-3.5 pt-2.5 pb-2 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <h1 id="headerTitle" class="text-[17px] font-bold tracking-tight text-white leading-tight truncate">BIST Spot</h1>
-          <div class="flex items-center gap-1.5 mt-0.5 text-[10.5px] text-gray-400 tabular">
-            <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
+          <div class="flex items-center gap-2">
+            <span class="w-1.5 h-3.5 bg-[#d6b25e] shrink-0"></span>
+            <h1 id="headerTitle" class="text-[16px] font-bold tracking-[-0.02em] text-[#f4f6fa] leading-none truncate">BIST Spot</h1>
+          </div>
+          <div class="flex items-center gap-1.5 mt-1.5 pl-3.5 text-[10.5px] text-[#7e8798] font-mono-num">
+            <span id="statusDot" class="w-1.5 h-1.5 rounded-[1px] bg-amber-400 shrink-0"></span>
             <span id="headerStatusText" class="truncate">Veriler yükleniyor...</span>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="searchToggleBtn" type="button" title="Hisse Ara" class="surface-pill w-9 h-9 rounded-xl flex items-center justify-center text-gray-300 hover:text-white transition-colors cursor-pointer">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <button id="searchToggleBtn" type="button" title="Hisse Ara" class="btn-steel w-8 h-8 flex items-center justify-center text-[#a3acb9] hover:text-white cursor-pointer">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>
           </button>
-          <button id="scanBtn" type="button" class="gold-btn h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform cursor-pointer">
-            <svg id="scanIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <button id="scanBtn" type="button" class="btn-brass h-8 px-3 text-[11.5px] font-bold tracking-[0.01em] flex items-center gap-1.5 cursor-pointer">
+            <svg id="scanIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter">
               <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
               <path d="M3 3v5h5" />
               <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
@@ -81,20 +206,20 @@
       </div>
 
       <!-- Search Input -->
-      <div id="searchBarWrap" class="hidden px-4 pb-2.5 fade-in">
+      <div id="searchBarWrap" class="hidden px-3.5 pb-2.5 fade-in">
         <div class="relative">
-          <input id="searchInput" type="text" placeholder="Hisse kodu veya sektör ara (örn. THYAO)..." class="w-full rounded-xl bg-[#131922] border border-[#dfc073]/45 pl-3.5 pr-9 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
-          <button id="clearSearchBtn" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/[0.06] text-gray-300 hover:text-white text-[11px] flex items-center justify-center cursor-pointer">✕</button>
+          <input id="searchInput" type="text" placeholder="Hisse kodu veya sektör ara (örn. THYAO)..." class="input-sharp w-full pl-3 pr-8 py-2 text-xs placeholder-[#5d6575]" />
+          <button id="clearSearchBtn" type="button" class="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-[2px] bg-white/[0.06] text-[#98a0b0] hover:text-white text-[10px] flex items-center justify-center cursor-pointer">✕</button>
         </div>
       </div>
 
-      <!-- Horizontal Filter Strip -->
-      <div id="filterToolbar" class="px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        <button type="button" data-filter="ALL" class="filter-chip px-3 py-1.5 rounded-xl text-[11px] font-semibold surface-pill pill-active shrink-0 cursor-pointer">Tümü</button>
-        <button type="button" data-filter="KIRILIM" class="filter-chip px-3 py-1.5 rounded-xl text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">AL Kırılım</button>
-        <button type="button" data-filter="ADAY" class="filter-chip px-3 py-1.5 rounded-xl text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Aday</button>
-        <button type="button" data-filter="HACIM" class="filter-chip px-3 py-1.5 rounded-xl text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Hacim &gt; 1.3x</button>
-        <button type="button" data-filter="BIST30" class="filter-chip px-3 py-1.5 rounded-xl text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">BIST 30</button>
+      <!-- Sharp Filter Strip -->
+      <div id="filterToolbar" class="px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-filter="ALL" class="filter-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tümü</button>
+        <button type="button" data-filter="KIRILIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">AL Kırılım</button>
+        <button type="button" data-filter="ADAY" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Aday</button>
+        <button type="button" data-filter="HACIM" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Hacim &gt; 1.3x</button>
+        <button type="button" data-filter="BIST30" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">BIST 30</button>
       </div>
     </header>
 
@@ -103,204 +228,214 @@
 
       <!-- BIST & TAKIP VIEW -->
       <section id="viewScanner" class="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div class="shrink-0 px-4 py-1.5 bg-[#0d1118] border-b border-white/[0.05] flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+        <div class="shrink-0 px-3.5 py-1.5 bg-[#0b0d11] border-b border-white/[0.07] flex items-center justify-between text-[10px] font-semibold tracking-[0.06em] uppercase text-[#666f80]">
           <span id="listColumnLeft">Hisse &amp; Durum</span>
           <span>Fiyat / Gün %</span>
         </div>
 
         <div id="stockListContainer" class="flex-1 min-h-0 overflow-y-auto no-scrollbar divide-y divide-white/[0.05]">
-          <div class="p-8 text-center text-xs text-gray-400">Gerçek BIST verileri çekiliyor...</div>
+          <div class="p-8 text-center text-xs text-[#7e8798]">Gerçek BIST verileri çekiliyor...</div>
         </div>
 
-        <!-- DRAGGABLE PINNED CHART DOCK -->
-        <div id="chartPanel" class="shrink-0 flex flex-col overflow-hidden bg-[#0f141c] border-t border-white/15 rounded-t-2xl shadow-[0_-10px_28px_rgba(0,0,0,0.55)]" style="height: 50%; min-height: 245px; max-height: 76%;">
-          <div id="dragHandle" title="Yukarı/aşağı sürükle veya dokun" class="drag-handle-area w-full pt-2.5 pb-1.5 flex items-center justify-center cursor-ns-resize group">
-            <span class="w-11 h-1.5 rounded-full bg-white/25 group-hover:bg-[#dfc073]/80 transition-colors"></span>
+        <!-- ARCHITECTURAL PINNED CHART DOCK -->
+        <div id="chartPanel" class="shrink-0 flex flex-col overflow-hidden bg-[#0c0e13] border-t border-[#282e3b] shadow-[0_-12px_28px_rgba(0,0,0,0.7)]" style="height: 50%; min-height: 245px; max-height: 76%;">
+          <!-- Precision Milled Drag Handle -->
+          <div id="dragHandle" title="Yukarı/aşağı sürükle veya dokun" class="drag-handle-area w-full py-2 flex flex-col items-center justify-center gap-[3px] cursor-ns-resize group border-b border-white/[0.04] bg-[#0f1218]">
+            <span class="w-8 h-[1.5px] bg-white/25 group-hover:bg-[#d6b25e] transition-colors"></span>
+            <span class="w-5 h-[1px] bg-white/12 group-hover:bg-[#d6b25e]/60 transition-colors"></span>
           </div>
 
-          <div class="px-4 pb-2 flex items-center justify-between gap-2">
+          <!-- Chart Header -->
+          <div class="px-3.5 pt-2 pb-1.5 flex items-center justify-between gap-2">
             <div class="min-w-0 flex items-baseline gap-2.5">
-              <span id="chartSymbol" class="text-base font-bold text-white tracking-tight">—</span>
-              <span id="chartPriceBadge" class="text-xs font-semibold text-gray-400 tabular"></span>
+              <span id="chartSymbol" class="font-mono-num text-[15px] font-bold text-[#f4f6fa] tracking-tight">—</span>
+              <span id="chartPriceBadge" class="font-mono-num text-xs font-semibold text-[#8f97a8]"></span>
             </div>
-            <button id="chartFavBtn" type="button" title="Takibe Ekle/Çıkar" class="w-10 h-8 rounded-xl bg-[#171e2a] border border-white/10 flex items-center justify-center text-gray-300 cursor-pointer shrink-0">
-              <svg id="chartFavIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <button id="chartFavBtn" type="button" title="Takibe Ekle/Çıkar" class="btn-steel w-8 h-7 flex items-center justify-center text-[#98a0b0] cursor-pointer shrink-0">
+              <svg id="chartFavIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             </button>
           </div>
 
-          <div class="px-4 pb-1.5">
-            <div class="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#141b26] border border-white/[0.07]">
-              <button type="button" data-tf="1G" class="tf-seg py-1.5 rounded-lg text-[11px] font-semibold bg-[#243044] text-white cursor-pointer">Günlük (1G)</button>
-              <button type="button" data-tf="3A" class="tf-seg py-1.5 rounded-lg text-[11px] font-semibold text-gray-400 cursor-pointer">Son 3 Ay</button>
-              <button type="button" data-tf="6A" class="tf-seg py-1.5 rounded-lg text-[11px] font-semibold text-gray-400 cursor-pointer">Son 6 Ay</button>
+          <!-- Connected Sharp Timeframe Bar -->
+          <div class="px-3.5 pb-1.5">
+            <div class="grid grid-cols-3 border border-white/[0.1] rounded-[2px] bg-[#080a0d] divide-x divide-white/[0.08] overflow-hidden">
+              <button type="button" data-tf="1G" class="tf-seg py-1.5 text-[11px] font-semibold bg-[#181d27] text-[#ebd089] cursor-pointer">Günlük (1G)</button>
+              <button type="button" data-tf="3A" class="tf-seg py-1.5 text-[11px] font-medium text-[#7e8798] hover:text-white cursor-pointer">Son 3 Ay</button>
+              <button type="button" data-tf="6A" class="tf-seg py-1.5 text-[11px] font-medium text-[#7e8798] hover:text-white cursor-pointer">Son 6 Ay</button>
             </div>
           </div>
 
-          <div id="ohlcStrip" class="px-4 pb-1 text-[10px] text-gray-400 tabular flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap"></div>
+          <!-- Technical OHLC Strip -->
+          <div id="ohlcStrip" class="px-3.5 pb-1 text-[10px] text-[#7e8798] font-mono-num flex items-center justify-between gap-2 overflow-x-auto no-scrollbar whitespace-nowrap"></div>
 
+          <!-- Candlestick Canvas -->
           <div id="chartCanvasWrap" class="relative flex-1 min-h-0 w-full px-1">
             <canvas id="candleCanvas" class="w-full h-full block"></canvas>
           </div>
 
-          <div class="shrink-0 px-3.5 py-2 border-t border-white/[0.06] bg-[#0c1017] flex items-center gap-2">
-            <button id="openDetailBtn" type="button" class="flex-1 h-9 rounded-xl text-xs font-semibold bg-[#161e2b] border border-[#dfc073]/45 text-[#ecd189] hover:bg-[#1d2738] cursor-pointer">
+          <!-- Machined Action Strip -->
+          <div class="shrink-0 px-3 py-2 border-t border-white/[0.08] bg-[#090b0f] flex items-center gap-1.5">
+            <button id="openDetailBtn" type="button" class="btn-steel-gold flex-1 h-[34px] flex items-center justify-center text-[11.5px] font-semibold tracking-tight cursor-pointer">
               Detay &amp; Çizgiler
             </button>
-            <button id="askAiFromChartBtn" type="button" class="flex-1 h-9 rounded-xl text-xs font-semibold bg-[#161e2b] border border-white/10 text-gray-100 hover:border-[#dfc073]/45 cursor-pointer">
+            <button id="askAiFromChartBtn" type="button" class="btn-steel flex-1 h-[34px] flex items-center justify-center text-[11.5px] font-semibold tracking-tight text-[#e5e9f0] hover:border-[#d6b25e]/50 cursor-pointer">
               YZ'ye Sor
             </button>
             <div class="flex items-center gap-1 shrink-0">
-              <button id="zoomOutBtn" type="button" title="Uzaklaştır" class="w-9 h-9 rounded-xl bg-[#161e2b] border border-white/10 text-sm font-bold text-gray-200 cursor-pointer">−</button>
-              <button id="zoomInBtn" type="button" title="Yakınlaştır" class="w-9 h-9 rounded-xl bg-[#161e2b] border border-white/10 text-sm font-bold text-gray-200 cursor-pointer">+</button>
+              <button id="zoomOutBtn" type="button" title="Uzaklaştır" class="btn-steel w-[34px] h-[34px] flex items-center justify-center font-mono-num text-sm font-semibold text-[#c5ccd8] cursor-pointer">−</button>
+              <button id="zoomInBtn" type="button" title="Yakınlaştır" class="btn-steel w-[34px] h-[34px] flex items-center justify-center font-mono-num text-sm font-semibold text-[#c5ccd8] cursor-pointer">+</button>
             </div>
           </div>
         </div>
       </section>
 
       <!-- NABIZ VIEW -->
-      <section id="viewNabiz" class="hidden flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-3.5 space-y-4 fade-in">
-        <div class="rounded-2xl bg-gradient-to-b from-[#141b26] to-[#10151e] border border-white/[0.09] p-4">
+      <section id="viewNabiz" class="hidden flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-3.5 space-y-4 fade-in">
+        <div class="panel-sharp p-4">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <p class="text-[11px] font-medium text-gray-400">Tarama Nabzı (BIST 100)</p>
-              <div class="flex items-center gap-2 mt-1">
-                <span id="nabizPct" class="text-3xl font-bold text-emerald-400 tabular leading-none">—</span>
-                <span id="nabizLabel" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Hesaplanıyor</span>
+              <p class="text-[11px] font-medium text-[#7e8798]">Tarama Nabzı · BIST 100</p>
+              <div class="flex items-baseline gap-2.5 mt-1.5">
+                <span id="nabizPct" class="font-mono-num text-3xl font-bold text-emerald-400 leading-none">—</span>
+                <span id="nabizLabel" class="text-[10.5px] font-semibold px-2 py-0.5 rounded-[2px] bg-emerald-500/12 text-emerald-300 border border-emerald-500/35">Hesaplanıyor</span>
               </div>
             </div>
           </div>
-          <div class="mt-4 pt-3 border-t border-white/[0.06]">
-            <div class="flex justify-between text-[11px] mb-1">
+          <div class="mt-4 pt-3 border-t border-white/[0.07]">
+            <div class="flex justify-between text-[11px] font-mono-num mb-1.5">
               <span id="nabizUp" class="text-emerald-400 font-medium">Yükselen · 0</span>
               <span id="nabizDown" class="text-rose-400 font-medium">Düşen · 0</span>
             </div>
-            <div class="w-full h-2 rounded-full bg-rose-500/35 overflow-hidden">
-              <div id="nabizBar" class="h-full bg-emerald-400 rounded-full" style="width: 50%;"></div>
+            <div class="w-full h-1.5 rounded-[1px] bg-rose-500/30 overflow-hidden">
+              <div id="nabizBar" class="h-full bg-emerald-400" style="width: 50%;"></div>
             </div>
           </div>
         </div>
 
         <div>
-          <h2 class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Sektör Performansı</h2>
-          <div id="sectorGrid" class="grid grid-cols-2 gap-2"></div>
+          <h2 class="text-[10.5px] font-semibold text-[#7e8798] uppercase tracking-[0.07em] mb-2">Sektör Performansı</h2>
+          <div id="sectorGrid" class="grid grid-cols-2 gap-1.5"></div>
         </div>
 
         <div>
-          <h2 class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Hacim Öncüleri (Grafiğe geçmek için dokun)</h2>
-          <div id="nabizLeaders" class="rounded-2xl bg-[#121721] border border-white/[0.08] divide-y divide-white/[0.05] overflow-hidden"></div>
+          <h2 class="text-[10.5px] font-semibold text-[#7e8798] uppercase tracking-[0.07em] mb-2">Hacim Öncüleri</h2>
+          <div id="nabizLeaders" class="panel-sharp divide-y divide-white/[0.06] overflow-hidden"></div>
         </div>
       </section>
 
       <!-- EKSTRALAR VIEW -->
       <section id="viewEkstralar" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden fade-in">
-        <div class="shrink-0 px-4 pt-2.5 pb-2.5 bg-[#0a0d12]">
-          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#121721] border border-white/[0.07]">
-            <button id="subTabKap" type="button" class="py-2 rounded-xl text-xs font-semibold bg-[#1e2635] text-[#ecd189] border border-[#dfc073]/40 cursor-pointer">KAP Bildirimleri</button>
-            <button id="subTabAi" type="button" class="py-2 rounded-xl text-xs font-semibold text-gray-400 cursor-pointer">Yapay Zekâ</button>
+        <div class="shrink-0 px-3.5 pt-2.5 pb-2.5 bg-[#07080a]">
+          <div class="grid grid-cols-2 border border-white/[0.1] rounded-[3px] bg-[#0b0d12] divide-x divide-white/[0.08] overflow-hidden">
+            <button id="subTabKap" type="button" class="py-2 text-xs font-semibold bg-[#171b24] text-[#ebd089] cursor-pointer">KAP Bildirimleri</button>
+            <button id="subTabAi" type="button" class="py-2 text-xs font-medium text-[#7e8798] cursor-pointer">Yapay Zekâ</button>
           </div>
         </div>
 
         <div id="panelKap" class="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div class="shrink-0 px-4 pb-2 space-y-2">
-            <form id="kapSearchForm" class="flex items-center gap-2">
-              <input id="kapSymbolInput" type="text" placeholder="Hisse kodu (örn. THYAO, ASELS)..." class="flex-1 rounded-xl bg-[#151c27] border border-white/10 px-3 py-2 text-xs text-white uppercase placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
-              <button type="submit" class="gold-btn h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer">Getir</button>
+          <div class="shrink-0 px-3.5 pb-2.5 space-y-2">
+            <form id="kapSearchForm" class="flex items-center gap-1.5">
+              <input id="kapSymbolInput" type="text" placeholder="Hisse kodu (örn. THYAO, ASELS)..." class="input-sharp flex-1 px-3 py-2 text-xs font-mono-num uppercase placeholder-[#5d6575]" />
+              <button type="submit" class="btn-brass h-[34px] px-3.5 text-xs font-bold shrink-0 cursor-pointer">Getir</button>
             </form>
             <div id="kapCatBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button type="button" data-kap-cat="Tümü" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-semibold pill-active shrink-0 cursor-pointer">Tümü</button>
-              <button type="button" data-kap-cat="İş İlişkisi" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">İş İlişkisi</button>
-              <button type="button" data-kap-cat="Geri Alım" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Geri Alım</button>
-              <button type="button" data-kap-cat="Bilanço" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Bilanço</button>
-              <button type="button" data-kap-cat="Temettü" class="kap-cat-chip px-2.5 py-1 rounded-lg text-[11px] font-medium surface-pill text-gray-300 shrink-0 cursor-pointer">Temettü</button>
+              <button type="button" data-kap-cat="Tümü" class="kap-cat-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tümü</button>
+              <button type="button" data-kap-cat="İş İlişkisi" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">İş İlişkisi</button>
+              <button type="button" data-kap-cat="Geri Alım" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Geri Alım</button>
+              <button type="button" data-kap-cat="Bilanço" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Bilanço</button>
+              <button type="button" data-kap-cat="Temettü" class="kap-cat-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Temettü</button>
             </div>
           </div>
-          <div id="kapListContainer" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 pb-4 space-y-2"></div>
+          <div id="kapListContainer" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 pb-4 space-y-2"></div>
         </div>
 
         <div id="panelAi" class="hidden flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div id="aiMessages" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-4 py-2 space-y-2.5"></div>
-          <form id="aiForm" class="shrink-0 px-4 py-2.5 border-t border-white/[0.06] bg-[#0d1118] flex items-center gap-2">
-            <input id="aiInput" type="text" placeholder="Hisse veya soru yaz (örn. THYAO neden kırılımda?)..." class="flex-1 rounded-xl bg-[#151c27] border border-white/10 px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#dfc073]" />
-            <button type="submit" class="gold-btn h-10 px-4 rounded-xl text-xs font-bold shrink-0 cursor-pointer">Sor</button>
+          <div id="aiMessages" class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-2.5 space-y-2.5"></div>
+          <form id="aiForm" class="shrink-0 px-3.5 py-2.5 border-t border-white/[0.08] bg-[#0b0d11] flex items-center gap-1.5">
+            <input id="aiInput" type="text" placeholder="Hisse veya soru yaz (örn. THYAO neden kırılımda?)..." class="input-sharp flex-1 px-3 py-2 text-xs placeholder-[#5d6575]" />
+            <button type="submit" class="btn-brass h-[36px] px-4 text-xs font-bold shrink-0 cursor-pointer">Sor</button>
           </form>
         </div>
       </section>
     </main>
 
-    <!-- BOTTOM NAV -->
-    <nav class="shrink-0 grid grid-cols-4 border-t border-white/[0.08] bg-[#0a0d12] px-2 pt-1.5" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);">
-      <button type="button" data-tab="bist" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-[#ecd189] relative cursor-pointer">
-        <span class="nav-indicator absolute -top-1.5 w-7 h-0.5 rounded-full bg-[#ecd189]"></span>
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-        <span class="text-[11px] font-semibold">BIST</span>
+    <!-- ARCHITECTURAL BOTTOM NAV -->
+    <nav class="shrink-0 grid grid-cols-4 border-t border-white/[0.1] bg-[#07080a] px-1 pt-1.5" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);">
+      <button type="button" data-tab="bist" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#ebd089] relative cursor-pointer">
+        <span class="nav-indicator absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
+        <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+        <span class="text-[10.5px] font-semibold tracking-[0.02em]">BIST</span>
       </button>
-      <button type="button" data-tab="takip" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-gray-400 relative cursor-pointer">
-        <span class="nav-indicator hidden absolute -top-1.5 w-7 h-0.5 rounded-full bg-[#ecd189]"></span>
+      <button type="button" data-tab="takip" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
+        <span class="nav-indicator hidden absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
         <div class="relative">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-          <span id="takipBadge" class="absolute -top-1 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#dfc073] text-[#101318] text-[9px] font-bold flex items-center justify-center">0</span>
+          <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 21l-7-4-7 4V3h14v18z"/></svg>
+          <span id="takipBadge" class="absolute -top-1 -right-2.5 min-w-[15px] h-[14px] px-1 rounded-[2px] bg-[#d6b25e] text-[#08090c] font-mono-num text-[9px] font-bold flex items-center justify-center">0</span>
         </div>
-        <span class="text-[11px] font-medium">Takip</span>
+        <span class="text-[10.5px] font-medium tracking-[0.02em]">Takip</span>
       </button>
-      <button type="button" data-tab="nabiz" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-gray-400 relative cursor-pointer">
-        <span class="nav-indicator hidden absolute -top-1.5 w-7 h-0.5 rounded-full bg-[#ecd189]"></span>
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-        <span class="text-[11px] font-medium">Nabız</span>
+      <button type="button" data-tab="nabiz" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
+        <span class="nav-indicator hidden absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
+        <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span class="text-[10.5px] font-medium tracking-[0.02em]">Nabız</span>
       </button>
-      <button type="button" data-tab="ekstralar" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-gray-400 relative cursor-pointer">
-        <span class="nav-indicator hidden absolute -top-1.5 w-7 h-0.5 rounded-full bg-[#ecd189]"></span>
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
-        <span class="text-[11px] font-medium">Ekstralar</span>
+      <button type="button" data-tab="ekstralar" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
+        <span class="nav-indicator hidden absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
+        <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><rect width="7" height="7" x="3" y="3"/><rect width="7" height="7" x="14" y="3"/><rect width="7" height="7" x="14" y="14"/><rect width="7" height="7" x="3" y="14"/></svg>
+        <span class="text-[10.5px] font-medium tracking-[0.02em]">Ekstralar</span>
       </button>
     </nav>
 
-    <!-- DETAIL MODAL -->
-    <div id="detailModal" class="hidden absolute inset-0 z-40 bg-black/65 backdrop-blur-[2px] flex items-end justify-center">
-      <div class="w-full bg-[#11161f] border-t border-white/15 rounded-t-3xl p-4 pb-6 shadow-2xl fade-in">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
-        <div class="flex items-start justify-between gap-2">
+    <!-- ARCHITECTURAL DETAIL SHEET -->
+    <div id="detailModal" class="hidden absolute inset-0 z-40 bg-black/75 flex items-end justify-center">
+      <div class="w-full bg-[#0d1016] border-t-2 border-t-[#d6b25e]/70 p-4 pb-6 shadow-[0_-16px_40px_rgba(0,0,0,0.85)] fade-in" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);">
+        <div class="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.08]">
           <div>
             <div class="flex items-center gap-2">
-              <h2 id="detailSymbol" class="text-base font-bold text-white">—</h2>
-              <span id="detailBadge" class="px-2 py-0.5 rounded-md text-[10px] font-semibold border"></span>
+              <h2 id="detailSymbol" class="font-mono-num text-base font-bold text-white tracking-tight">—</h2>
+              <span id="detailBadge" class="px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border"></span>
             </div>
-            <p id="detailName" class="text-xs text-gray-400 mt-0.5"></p>
+            <p id="detailName" class="text-xs text-[#8f97a8] mt-0.5"></p>
           </div>
-          <button id="closeDetailBtn" type="button" class="w-8 h-8 rounded-full bg-white/[0.07] text-gray-300 flex items-center justify-center text-sm cursor-pointer">✕</button>
+          <button id="closeDetailBtn" type="button" class="btn-steel w-7 h-7 text-[#98a0b0] hover:text-white flex items-center justify-center text-xs cursor-pointer">✕</button>
         </div>
-        <div class="mt-3 rounded-2xl bg-[#161d28] border border-white/[0.07] p-3">
-          <p class="text-[11px] text-gray-400">Tarama Sebebi</p>
-          <p id="detailReason" class="text-xs font-semibold text-white mt-0.5"></p>
+
+        <div class="mt-3 panel-sharp p-3">
+          <p class="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#7e8798]">Tarama Sebebi</p>
+          <p id="detailReason" class="text-xs font-medium text-[#f2f4f8] mt-1 leading-snug"></p>
         </div>
-        <div class="mt-2.5 grid grid-cols-2 gap-2 text-xs tabular">
-          <div class="rounded-xl bg-[#161d28] border border-white/[0.07] p-2.5">
-            <p class="text-[10px] text-gray-400">Güncel Fiyat</p>
+
+        <div class="mt-2 grid grid-cols-2 gap-1.5 text-xs font-mono-num">
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">Güncel Fiyat</p>
             <p id="detailPrice" class="font-bold text-white mt-0.5"></p>
           </div>
-          <div class="rounded-xl bg-[#161d28] border border-rose-500/20 p-2.5">
-            <p class="text-[10px] text-gray-400">Teknik Stop</p>
+          <div class="panel-sharp p-2.5 border-rose-500/25">
+            <p class="font-sans text-[10px] text-[#7e8798]">Teknik Stop</p>
             <p id="detailStop" class="font-bold text-rose-400 mt-0.5"></p>
           </div>
-          <div class="rounded-xl bg-[#161d28] border border-white/[0.07] p-2.5">
-            <p class="text-[10px] text-gray-400">20G Direnç / POC</p>
-            <p id="detailResPoc" class="font-semibold text-[#ecd189] mt-0.5"></p>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">20G Direnç / POC</p>
+            <p id="detailResPoc" class="font-semibold text-[#ebd089] mt-0.5"></p>
           </div>
-          <div class="rounded-xl bg-[#161d28] border border-white/[0.07] p-2.5">
-            <p class="text-[10px] text-gray-400">EMA50 / RSI(14)</p>
-            <p id="detailEmaRsi" class="font-semibold text-gray-200 mt-0.5"></p>
-          </div>
-        </div>
-        <div class="mt-3 pt-3 border-t border-white/[0.06]">
-          <p class="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-2">Grafik Çizgileri</p>
-          <div class="grid grid-cols-3 gap-2">
-            <button id="toggleTrendBtn" type="button" class="py-2 rounded-xl text-xs font-semibold bg-[#161d28] border border-[#dfc073]/50 text-[#ecd189] cursor-pointer">Trend</button>
-            <button id="toggleEmaBtn" type="button" class="py-2 rounded-xl text-xs font-semibold bg-[#161d28] border border-[#dfc073]/50 text-[#ecd189] cursor-pointer">EMA50</button>
-            <button id="toggleLevelsBtn" type="button" class="py-2 rounded-xl text-xs font-semibold bg-[#161d28] border border-[#dfc073]/50 text-[#ecd189] cursor-pointer">Seviyeler</button>
+          <div class="panel-sharp p-2.5">
+            <p class="font-sans text-[10px] text-[#7e8798]">EMA50 / RSI(14)</p>
+            <p id="detailEmaRsi" class="font-semibold text-[#d5dbe6] mt-0.5"></p>
           </div>
         </div>
+
+        <div class="mt-3 pt-3 border-t border-white/[0.08]">
+          <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#7e8798] mb-2">Grafik Çizgileri</p>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="toggleTrendBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">Trend</button>
+            <button id="toggleEmaBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">EMA50</button>
+            <button id="toggleLevelsBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">Seviyeler</button>
+          </div>
+        </div>
+
         <div class="mt-3 grid grid-cols-2 gap-2">
-          <button id="detailFavBtn" type="button" class="py-2.5 rounded-xl text-xs font-semibold bg-[#18202c] border border-white/10 text-white cursor-pointer">Takibe Ekle</button>
-          <button id="detailAiBtn" type="button" class="gold-btn py-2.5 rounded-xl text-xs font-bold cursor-pointer">YZ Özeti Gör</button>
+          <button id="detailFavBtn" type="button" class="btn-steel py-2.5 text-xs font-semibold text-white cursor-pointer">Takibe Ekle</button>
+          <button id="detailAiBtn" type="button" class="btn-brass py-2.5 text-xs font-bold cursor-pointer">YZ Özeti Gör</button>
         </div>
       </div>
     </div>
@@ -336,7 +471,7 @@
         favorites: new Set(savedFavs),
         filterMode: 'ALL',
         searchQuery: '',
-        rangeMode: '1G', // 1G (45 mum) | 3A (65 mum) | 6A (90 mum)
+        rangeMode: '1G',
         zoomCount: 48,
         showTrend: true,
         showEma: true,
@@ -344,7 +479,7 @@
         chartHeightPct: savedPct,
         pin: savedPin,
         aiMessages: [
-          { role: 'ai', text: 'Gerçek veriler üzerinden bir hisse kodu yaz (örn. THYAO, ASELS, TUPRS); hesaplanan fiyat, EMA50, RSI, direnç ve stop özetini hemen çıkarayım. (Gemini sohbet bağlantısı 2. aşamada eklenecek.)' }
+          { role: 'ai', text: 'Canlı BIST 100 verisi ve son KAP bildirimleri üzerinden herhangi bir hisse kodunu (örn. THYAO, ASELS, TUPRS) yazarak anında teknik ve haber özeti alabilirsin.' }
         ]
       };
 
@@ -438,7 +573,7 @@
       async function loadScanData(force) {
         els.scanIcon.classList.add('animate-spin-fast');
         els.scanBtnText.textContent = 'Taranıyor';
-        els.statusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0';
+        els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-amber-400 shrink-0';
         els.headerStatusText.textContent = 'Gerçek BIST verisi alınıyor...';
 
         try {
@@ -463,11 +598,11 @@
             state.selectedSymbol = state.stocks[0].symbol;
           }
 
-          els.statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0';
+          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-emerald-400 shrink-0';
           updateViews();
           if (force) showToast('Gerçek BIST verisi yenilendi');
         } catch (err) {
-          els.statusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0';
+          els.statusDot.className = 'w-1.5 h-1.5 rounded-[1px] bg-rose-400 shrink-0';
           els.headerStatusText.textContent = 'Veri alınamadı · Tekrar dene';
           if (state.stocks.length === 0) {
             els.stockListContainer.innerHTML = '<div class="p-8 text-center text-xs text-rose-300">Gerçek BIST verisi alınamadı. Sağ üstteki Tara tuşuna tekrar dokun.</div>';
@@ -501,7 +636,7 @@
           : `Hisse & Durum (${list.length})`;
 
         if (list.length === 0) {
-          els.stockListContainer.innerHTML = `<div class="p-8 text-center text-xs text-gray-400">${state.stocks.length === 0 ? 'Veri bekleniyor...' : 'Bu filtrede hisse bulunamadı.'}</div>`;
+          els.stockListContainer.innerHTML = `<div class="p-8 text-center text-xs text-[#7e8798]">${state.stocks.length === 0 ? 'Veri bekleniyor...' : 'Bu filtrede hisse bulunamadı.'}</div>`;
           return;
         }
 
@@ -510,20 +645,20 @@
           const isFav = state.favorites.has(st.symbol);
           const isPos = st.changePct >= 0;
           const badgeClass = st.badgeType === 'KIRILIM'
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+            ? 'bg-emerald-500/12 text-emerald-300 border-emerald-500/40'
             : st.badgeType === 'ADAY'
-            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-            : 'bg-white/[0.06] text-gray-300 border-white/10';
+            ? 'bg-[#d6b25e]/12 text-[#ebd089] border-[#d6b25e]/40'
+            : 'bg-white/[0.04] text-[#98a0b0] border-white/[0.1]';
           return `
-            <div data-symbol="${st.symbol}" class="stock-row px-4 min-h-[48px] py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${isSel ? 'bg-[#151d2b] border-l-2 border-l-[#dfc073]' : 'hover:bg-white/[0.025]'}">
+            <div data-symbol="${st.symbol}" class="stock-row px-3.5 min-h-[46px] py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors ${isSel ? 'row-selected' : 'hover:bg-white/[0.025]'}">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="text-sm font-bold text-white tracking-tight">${st.symbol}</span>
-                ${isFav ? '<span class="w-1.5 h-1.5 rounded-full bg-[#dfc073] shrink-0"></span>' : ''}
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border ${badgeClass} truncate">${st.badgeText}</span>
+                <span class="font-mono-num text-[13.5px] font-bold text-[#f4f6fa] tracking-tight">${st.symbol}</span>
+                ${isFav ? '<span class="w-1.5 h-1.5 rounded-[1px] bg-[#d6b25e] shrink-0"></span>' : ''}
+                <span class="px-1.5 py-[2px] rounded-[2px] text-[10px] font-semibold border ${badgeClass} truncate">${st.badgeText}</span>
               </div>
-              <div class="flex items-baseline gap-2.5 shrink-0 tabular">
-                <span class="text-sm font-bold text-white">₺${fmt(st.price)}</span>
-                <span class="text-xs font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${st.changePct.toFixed(2)}%</span>
+              <div class="flex items-baseline gap-2.5 shrink-0 font-mono-num">
+                <span class="text-[13.5px] font-semibold text-[#f4f6fa]">₺${fmt(st.price)}</span>
+                <span class="text-[11.5px] font-semibold w-14 text-right ${isPos ? 'text-emerald-400' : 'text-rose-400'}">${isPos ? '+' : ''}${st.changePct.toFixed(2)}%</span>
               </div>
             </div>`;
         }).join('');
@@ -531,10 +666,9 @@
 
       function updateLayerButtons() {
         function setS(btn, active) {
-          btn.classList.toggle('border-[#dfc073]/50', active);
-          btn.classList.toggle('text-[#ecd189]', active);
-          btn.classList.toggle('border-white/10', !active);
-          btn.classList.toggle('text-gray-400', !active);
+          btn.className = active
+            ? 'btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer'
+            : 'btn-steel py-2 text-[11px] font-medium text-[#7e8798] cursor-pointer';
         }
         setS(els.toggleTrendBtn, state.showTrend);
         setS(els.toggleEmaBtn, state.showEma);
@@ -548,18 +682,19 @@
         const isFav = state.favorites.has(stock.symbol);
         const isPos = stock.changePct >= 0;
         els.chartSymbol.textContent = stock.symbol;
-        els.chartPriceBadge.textContent = `₺${fmt(stock.price)} ${isPos ? '+' : ''}${stock.changePct.toFixed(2)}%`;
-        els.chartPriceBadge.className = `text-xs font-semibold tabular ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
+        els.chartPriceBadge.textContent = `₺${fmt(stock.price)}  ${isPos ? '+' : ''}${stock.changePct.toFixed(2)}%`;
+        els.chartPriceBadge.className = `font-mono-num text-xs font-semibold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`;
 
         els.chartFavIcon.setAttribute('fill', isFav ? 'currentColor' : 'none');
-        els.chartFavBtn.classList.toggle('text-[#ecd189]', isFav);
-        els.chartFavBtn.classList.toggle('border-[#dfc073]/45', isFav);
+        els.chartFavBtn.className = isFav
+          ? 'btn-steel-gold w-8 h-7 flex items-center justify-center cursor-pointer shrink-0'
+          : 'btn-steel w-8 h-7 flex items-center justify-center text-[#98a0b0] cursor-pointer shrink-0';
 
         document.querySelectorAll('.tf-seg').forEach((btn) => {
           const active = btn.dataset.tf === state.rangeMode;
           btn.className = active
-            ? 'tf-seg py-1.5 rounded-lg text-[11px] font-semibold bg-[#243044] text-white cursor-pointer'
-            : 'tf-seg py-1.5 rounded-lg text-[11px] font-semibold text-gray-400 cursor-pointer';
+            ? 'tf-seg py-1.5 text-[11px] font-semibold bg-[#181d27] text-[#ebd089] cursor-pointer'
+            : 'tf-seg py-1.5 text-[11px] font-medium text-[#7e8798] hover:text-white cursor-pointer';
         });
 
         updateLayerButtons();
@@ -567,13 +702,13 @@
         const last = candles[candles.length - 1];
 
         els.ohlcStrip.innerHTML = `
-          <span>${last.date}</span>
-          <span>A <strong class="text-gray-200">${fmt(last.open)}</strong></span>
-          <span>Y <strong class="text-gray-200">${fmt(last.high)}</strong></span>
-          <span>D <strong class="text-gray-200">${fmt(last.low)}</strong></span>
-          <span>K <strong class="${last.close >= last.open ? 'text-emerald-400' : 'text-rose-400'}">${fmt(last.close)}</strong></span>
-          <span>EMA50 <strong class="text-[#ecd189]">${fmt(last.ema50)}</strong></span>
-          <span>Stop <strong class="text-rose-400">₺${fmt(stock.stop)}</strong></span>
+          <span class="text-[#98a0b0]">${last.date}</span>
+          <span>A <strong class="text-[#e5e9f0] font-semibold">${fmt(last.open)}</strong></span>
+          <span>Y <strong class="text-[#e5e9f0] font-semibold">${fmt(last.high)}</strong></span>
+          <span>D <strong class="text-[#e5e9f0] font-semibold">${fmt(last.low)}</strong></span>
+          <span>K <strong class="${last.close >= last.open ? 'text-emerald-400' : 'text-rose-400'} font-semibold">${fmt(last.close)}</strong></span>
+          <span>EMA50 <strong class="text-[#ebd089] font-semibold">${fmt(last.ema50)}</strong></span>
+          <span>Stop <strong class="text-rose-400 font-semibold">₺${fmt(stock.stop)}</strong></span>
         `;
 
         drawCanvas(stock, candles);
@@ -594,7 +729,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
-        const padRight = 54, padLeft = 8, padTop = 10, padBottom = 16;
+        const padRight = 56, padLeft = 8, padTop = 10, padBottom = 16;
         const plotW = w - padLeft - padRight;
         const volH = Math.max(18, Math.floor((h - padTop - padBottom) * 0.2));
         const priceH = h - padTop - padBottom - volH - 5;
@@ -614,36 +749,36 @@
         const adjRange = maxP - minP;
         const yOf = (p) => padTop + (1 - (p - minP) / adjRange) * priceH;
         const stepX = plotW / candles.length;
-        const bodyW = Math.max(2, Math.min(8, stepX * 0.62));
+        const bodyW = Math.max(2, Math.min(7, stepX * 0.6));
 
         ctx.strokeStyle = 'rgba(255,255,255,0.05)';
         ctx.lineWidth = 1;
-        ctx.font = '10px Inter, sans-serif';
-        ctx.fillStyle = '#6b7280';
+        ctx.font = '500 9.5px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#687182';
         ctx.textAlign = 'left';
         for (let g = 0; g <= 3; g++) {
           const val = minP + (adjRange * g) / 3;
-          const y = yOf(val);
+          const y = Math.round(yOf(val)) + 0.5;
           ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(w - padRight, y); ctx.stroke();
           ctx.fillText(fmt(val), w - padRight + 5, y + 3);
         }
 
         if (state.showLevels) {
           const yRes = yOf(stock.resistance);
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
-          ctx.fillRect(padLeft, yRes - 5, plotW, 10);
-          ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
+          ctx.fillRect(padLeft, yRes - 4, plotW, 8);
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
           ctx.beginPath(); ctx.moveTo(padLeft, yRes); ctx.lineTo(w - padRight, yRes); ctx.stroke();
-          ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 9px Inter, sans-serif';
-          ctx.fillText('DİR', padLeft + 4, yRes - 7);
+          ctx.fillStyle = '#fda4af'; ctx.font = '700 8.5px "JetBrains Mono", monospace';
+          ctx.fillText('DİR', padLeft + 3, yRes - 6);
 
           const yPoc = yOf(stock.poc);
-          ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(223, 192, 115, 0.55)';
+          ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(214, 178, 94, 0.55)';
           ctx.beginPath(); ctx.moveTo(padLeft, yPoc); ctx.lineTo(w - padRight, yPoc); ctx.stroke(); ctx.restore();
-          ctx.fillStyle = '#ecd189'; ctx.fillText('POC', padLeft + 4, yPoc - 4);
+          ctx.fillStyle = '#ebd089'; ctx.fillText('POC', padLeft + 3, yPoc - 4);
 
           const yStop = yOf(stock.stop);
-          ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+          ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
           ctx.beginPath(); ctx.moveTo(padLeft, yStop); ctx.lineTo(w - padRight, yStop); ctx.stroke(); ctx.restore();
         }
 
@@ -652,14 +787,14 @@
           const c = candles[i];
           const x = padLeft + i * stepX + stepX / 2;
           const vh = Math.max(2, (c.volume / maxV) * volH);
-          ctx.fillStyle = c.close >= c.open ? 'rgba(34, 197, 94, 0.28)' : 'rgba(244, 63, 94, 0.28)';
+          ctx.fillStyle = c.close >= c.open ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)';
           ctx.fillRect(x - bodyW / 2, volBaseY - vh, bodyW, vh);
         }
 
         for (let i = 0; i < candles.length; i++) {
           const c = candles[i];
           const x = padLeft + i * stepX + stepX / 2;
-          const color = c.close >= c.open ? '#22c55e' : '#ef4444';
+          const color = c.close >= c.open ? '#10b981' : '#f43f5e';
           ctx.strokeStyle = color; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x, yOf(c.high)); ctx.lineTo(x, yOf(c.low)); ctx.stroke();
           const yOpen = yOf(c.open), yClose = yOf(c.close);
@@ -668,7 +803,7 @@
         }
 
         if (state.showEma) {
-          ctx.strokeStyle = '#dfc073'; ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#d6b25e'; ctx.lineWidth = 1.4;
           ctx.beginPath();
           candles.forEach((c, idx) => {
             const x = padLeft + idx * stepX + stepX / 2;
@@ -685,7 +820,7 @@
           for (let i = p1Idx - 5; i <= p1Idx + 5; i++) {
             if (candles[i] && candles[i].low < low1) { low1 = candles[i].low; idx1 = i; }
           }
-          ctx.save(); ctx.setLineDash([5, 3]); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4;
+          ctx.save(); ctx.setLineDash([5, 3]); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.moveTo(padLeft + idx1 * stepX + stepX / 2, yOf(low1));
           ctx.lineTo(padLeft + p2Idx * stepX + stepX / 2, yOf(candles[p2Idx].low));
@@ -695,17 +830,17 @@
         function drawTag(price, bg, fg) {
           const y = Math.max(padTop + 6, Math.min(padTop + priceH - 6, yOf(price)));
           ctx.fillStyle = bg;
-          ctx.beginPath(); ctx.roundRect(w - padRight + 2, y - 7, padRight - 4, 14, 3); ctx.fill();
-          ctx.fillStyle = fg; ctx.font = 'bold 9.5px Inter, sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(fmt(price), w - padRight / 2, y + 3.2);
+          ctx.fillRect(w - padRight + 2, y - 7, padRight - 4, 14);
+          ctx.fillStyle = fg; ctx.font = '700 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+          ctx.fillText(fmt(price), w - padRight / 2, y + 3);
         }
         if (state.showLevels) {
-          drawTag(stock.resistance, '#7c5d2a', '#fef3c7');
-          drawTag(stock.stop, '#881337', '#ffe4e6');
+          drawTag(stock.resistance, '#59441d', '#fef3c7');
+          drawTag(stock.stop, '#7f1d2d', '#ffe4e6');
         }
-        drawTag(stock.price, '#166534', '#dcfce7');
+        drawTag(stock.price, '#065f46', '#d1fae5');
 
-        ctx.fillStyle = '#6b7280'; ctx.font = '9.5px Inter, sans-serif';
+        ctx.fillStyle = '#687182'; ctx.font = '500 9px "JetBrains Mono", monospace';
         const sampleIdx = [0, Math.floor(candles.length / 3), Math.floor((candles.length * 2) / 3), candles.length - 1];
         sampleIdx.forEach((ci, pos) => {
           const c = candles[ci];
@@ -757,21 +892,27 @@
         els.sectorGrid.innerHTML = (state.pulse.sectors || []).map((sec) => {
           const pos = sec.pct >= 0;
           return `
-            <div class="rounded-xl bg-[#121721] border border-white/[0.07] border-l-2 ${pos ? 'border-l-emerald-400/70' : 'border-l-rose-400/70'} p-3">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-white">${sec.name}</span>
-                <span class="text-[10px] text-gray-400">${sec.breadth}</span>
+            <div class="panel-sharp p-3">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-semibold text-[#f2f4f8] truncate">${sec.name}</span>
+                <span class="font-mono-num text-[10px] text-[#7e8798] shrink-0">${sec.breadth}</span>
               </div>
-              <p class="mt-1 text-sm font-bold tabular ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${sec.pct.toFixed(2)}%</p>
+              <div class="mt-1.5 flex items-center justify-between">
+                <p class="font-mono-num text-sm font-bold ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${sec.pct.toFixed(2)}%</p>
+                <span class="w-1.5 h-1.5 rounded-[1px] ${pos ? 'bg-emerald-400' : 'bg-rose-400'}"></span>
+              </div>
             </div>`;
         }).join('');
 
         const leaders = [...state.stocks].sort((a, b) => b.relVol - a.relVol).slice(0, 5);
         els.nabizLeaders.innerHTML = leaders.map((st) => `
-          <button type="button" data-jump-symbol="${st.symbol}" class="nabiz-jump w-full px-3.5 py-3 flex items-center justify-between hover:bg-white/[0.03] cursor-pointer text-left">
-            <div><span class="text-xs font-bold text-white">${st.symbol}</span><span class="ml-1.5 text-[11px] text-gray-400">${st.sector}</span></div>
-            <div class="flex items-center gap-2.5 tabular">
-              <span class="text-xs font-semibold text-[#ecd189]">${st.relVol.toFixed(2)}x</span>
+          <button type="button" data-jump-symbol="${st.symbol}" class="nabiz-jump w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-white/[0.03] cursor-pointer text-left">
+            <div class="min-w-0">
+              <span class="font-mono-num text-xs font-bold text-[#f4f6fa]">${st.symbol}</span>
+              <span class="ml-2 text-[11px] text-[#7e8798]">${st.sector}</span>
+            </div>
+            <div class="flex items-center gap-2.5 font-mono-num shrink-0">
+              <span class="text-xs font-semibold text-[#ebd089]">${st.relVol.toFixed(2)}x</span>
               <span class="text-xs font-semibold w-14 text-right ${st.changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${st.changePct >= 0 ? '+' : ''}${st.changePct.toFixed(2)}%</span>
             </div>
           </button>`).join('');
@@ -779,8 +920,8 @@
 
       function renderAiChat() {
         els.aiMessages.innerHTML = state.aiMessages.map((m) => m.role === 'user'
-          ? `<div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-[#dfc073] text-[#101318] text-xs font-medium">${m.text}</div></div>`
-          : `<div class="flex justify-start"><div class="max-w-[92%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-[#141b25] border border-white/[0.08] text-xs text-gray-200 leading-relaxed whitespace-pre-line">${m.text}</div></div>`
+          ? `<div class="flex justify-end"><div class="max-w-[85%] rounded-[3px] px-3.5 py-2.5 bg-[#d6b25e] text-[#090a0d] text-xs font-semibold border border-[#8f702d] shadow-[inset_0_1px_0_rgba(255,250,232,0.35)]">${m.text}</div></div>`
+          : `<div class="flex justify-start"><div class="max-w-[94%] panel-sharp px-3.5 py-2.5 text-xs text-[#dde2ec] leading-relaxed whitespace-pre-line">${m.text}</div></div>`
         ).join('');
         els.aiMessages.scrollTop = els.aiMessages.scrollHeight;
       }
@@ -808,8 +949,8 @@
 
         document.querySelectorAll('.nav-btn').forEach((btn) => {
           const active = btn.dataset.tab === state.activeTab;
-          btn.classList.toggle('text-[#ecd189]', active);
-          btn.classList.toggle('text-gray-400', !active);
+          btn.classList.toggle('text-[#ebd089]', active);
+          btn.classList.toggle('text-[#707889]', !active);
           btn.querySelector('.nav-indicator').classList.toggle('hidden', !active);
         });
 
@@ -817,11 +958,11 @@
         els.panelKap.classList.toggle('hidden', !isKap);
         els.panelAi.classList.toggle('hidden', isKap);
         els.subTabKap.className = isKap
-          ? 'py-2 rounded-xl text-xs font-semibold bg-[#1e2635] text-[#ecd189] border border-[#dfc073]/40 cursor-pointer'
-          : 'py-2 rounded-xl text-xs font-semibold text-gray-400 cursor-pointer';
+          ? 'py-2 text-xs font-semibold bg-[#171b24] text-[#ebd089] cursor-pointer'
+          : 'py-2 text-xs font-medium text-[#7e8798] cursor-pointer';
         els.subTabAi.className = !isKap
-          ? 'py-2 rounded-xl text-xs font-semibold bg-[#1e2635] text-[#ecd189] border border-[#dfc073]/40 cursor-pointer'
-          : 'py-2 rounded-xl text-xs font-semibold text-gray-400 cursor-pointer';
+          ? 'py-2 text-xs font-semibold bg-[#171b24] text-[#ebd089] cursor-pointer'
+          : 'py-2 text-xs font-medium text-[#7e8798] cursor-pointer';
 
         if (isScanner) { renderStockList(); requestAnimationFrame(renderChart); }
         else if (state.activeTab === 'nabiz') renderNabiz();
@@ -836,8 +977,8 @@
         els.detailSymbol.textContent = `${st.symbol} · BIST`;
         els.detailBadge.textContent = st.badgeText;
         els.detailBadge.className = st.badgeType === 'KIRILIM'
-          ? 'px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-          : 'px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/35';
+          ? 'px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-emerald-500/12 text-emerald-300 border-emerald-500/40'
+          : 'px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-[#d6b25e]/12 text-[#ebd089] border-[#d6b25e]/40';
         els.detailName.textContent = `${st.name} · ${st.sector}`;
         els.detailReason.textContent = st.reason;
         els.detailPrice.textContent = `₺${fmt(st.price)} (${isPos ? '+' : ''}${st.changePct.toFixed(2)}%)`;
@@ -845,7 +986,7 @@
         els.detailStop.textContent = `₺${fmt(st.stop)} (${st.stopPct.toFixed(2)}%)`;
         els.detailResPoc.textContent = `₺${fmt(st.resistance)} / ₺${fmt(st.poc)}`;
         els.detailEmaRsi.textContent = `₺${fmt(st.ema50)} · RSI ${st.rsi}`;
-        els.detailFavBtn.textContent = isFav ? '★ Takipten Çıkar' : '☆ Takibe Ekle';
+        els.detailFavBtn.textContent = isFav ? 'Takipten Çıkar' : 'Takibe Ekle';
         updateLayerButtons();
         els.detailModal.classList.remove('hidden');
       }
@@ -862,8 +1003,8 @@
       els.scanBtn.addEventListener('click', () => loadScanData(1));
       document.querySelectorAll('.filter-chip').forEach((chip) => chip.addEventListener('click', () => {
         state.filterMode = chip.dataset.filter;
-        document.querySelectorAll('.filter-chip').forEach((c) => { c.classList.remove('pill-active'); c.classList.add('text-gray-300'); });
-        chip.classList.add('pill-active'); chip.classList.remove('text-gray-300');
+        document.querySelectorAll('.filter-chip').forEach((c) => { c.classList.remove('chip-active'); });
+        chip.classList.add('chip-active');
         renderStockList();
       }));
       els.searchToggleBtn.addEventListener('click', () => { els.searchBarWrap.classList.toggle('hidden'); if (!els.searchBarWrap.classList.contains('hidden')) els.searchInput.focus(); });
@@ -912,32 +1053,32 @@
       function renderKapList() {
         if (!kapListContainer) return;
         if (state.kapLoading) {
-          kapListContainer.innerHTML = '<div class="py-10 text-center text-xs text-gray-400">KAP bildirimleri çekiliyor...</div>';
+          kapListContainer.innerHTML = '<div class="py-10 text-center text-xs text-[#7e8798]">KAP bildirimleri çekiliyor...</div>';
           return;
         }
         const filtered = state.kapItems.filter((it) => state.kapCategory === 'Tümü' || it.category === state.kapCategory);
         if (filtered.length === 0) {
           kapListContainer.innerHTML = `
-            <div class="rounded-2xl bg-[#121721] border border-white/[0.08] p-4 text-xs text-gray-300 leading-relaxed">
-              <p class="font-semibold text-[#ecd189] mb-1">${state.kapSymbol || 'Seçili hisse'} için bu filtrede KAP bildirimi bulunamadı.</p>
-              <p class="text-gray-400">Başka bir hisse kodu aratabilir veya resmi KAP sayfasından kontrol edebilirsin.</p>
-              <a href="https://www.kap.org.tr/tr/bildirim-sorgu" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3.5 py-2 rounded-xl text-xs font-bold gold-btn">Resmi KAP Sayfasını Aç</a>
+            <div class="panel-sharp p-4 text-xs text-[#c5ccd8] leading-relaxed">
+              <p class="font-semibold text-[#ebd089] mb-1">${state.kapSymbol || 'Seçili hisse'} için bu filtrede KAP bildirimi bulunamadı.</p>
+              <p class="text-[#8f97a8]">Başka bir hisse kodu aratabilir veya resmi KAP sayfasından kontrol edebilirsin.</p>
+              <a href="https://www.kap.org.tr/tr/bildirim-sorgu" target="_blank" rel="noopener noreferrer" class="mt-3 inline-block px-3.5 py-2 text-xs font-bold btn-brass">Resmi KAP Sayfasını Aç</a>
             </div>`;
           return;
         }
         kapListContainer.innerHTML = filtered.map((it) => `
-          <div class="rounded-2xl bg-[#121721] border border-white/[0.08] p-3.5 space-y-2">
+          <div class="panel-sharp p-3.5 space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <span class="text-xs font-bold text-[#ecd189]">${it.symbol}</span>
-                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white/[0.06] text-gray-200">${it.category}</span>
+                <span class="font-mono-num text-xs font-bold text-[#ebd089]">${it.symbol}</span>
+                <span class="px-1.5 py-[2px] rounded-[2px] text-[10px] font-semibold bg-white/[0.05] text-[#c5ccd8] border border-white/[0.09]">${it.category}</span>
               </div>
-              <span class="text-[10px] text-gray-400 tabular">${it.date || ''}</span>
+              <span class="font-mono-num text-[10px] text-[#7e8798]">${it.date || ''}</span>
             </div>
-            <p class="text-xs text-gray-100 leading-relaxed">${it.title}</p>
-            <div class="flex items-center gap-2 pt-1">
-              <a href="${it.url}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold surface-pill text-gray-200">KAP'ta Oku</a>
-              <button type="button" data-kap-ask="${encodeURIComponent(it.symbol + ' son KAP bildirimini sade bir dille yorumla: ' + it.title)}" data-kap-sym="${it.symbol}" class="kap-ask-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#dfc073]/15 text-[#ecd189] border border-[#dfc073]/35 cursor-pointer">YZ'ye Sor</button>
+            <p class="text-xs text-[#eef1f6] leading-relaxed">${it.title}</p>
+            <div class="flex items-center gap-1.5 pt-1">
+              <a href="${it.url}" target="_blank" rel="noopener noreferrer" class="btn-steel px-2.5 py-1.5 text-[11px] font-semibold text-[#d5dbe6]">KAP'ta Oku</a>
+              <button type="button" data-kap-ask="${encodeURIComponent(it.symbol + ' son KAP bildirimini sade bir dille yorumla: ' + it.title)}" data-kap-sym="${it.symbol}" class="kap-ask-btn btn-steel-gold px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer">YZ'ye Sor</button>
             </div>
           </div>`).join('');
       }
@@ -1022,8 +1163,8 @@
       document.querySelectorAll('.kap-cat-chip').forEach((chip) => {
         chip.addEventListener('click', () => {
           state.kapCategory = chip.dataset.kapCat;
-          document.querySelectorAll('.kap-cat-chip').forEach((c) => { c.classList.remove('pill-active'); c.classList.add('text-gray-300'); });
-          chip.classList.add('pill-active'); chip.classList.remove('text-gray-300');
+          document.querySelectorAll('.kap-cat-chip').forEach((c) => { c.classList.remove('chip-active'); });
+          chip.classList.add('chip-active');
           renderKapList();
         });
       });
