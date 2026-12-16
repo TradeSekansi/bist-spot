@@ -42,3 +42,13 @@ class SpeedTests(TestCase):
             self.assertEqual(universe._priority,("XYZ","ABC"))
             with patch.object(app,"scan_phase",return_value=({},("later","POST_CLOSE",True))):
                 self.assertEqual(c.get("/api/scan",headers={"X-App-Pin":"test"}).status_code,202)
+
+    def test_matching_sessions(self):
+        import pandas as pd
+        dates = pd.date_range("2026-04-01",periods=6)
+        st = pd.Series([100,101,102,110,120,125],index=dates)
+        benchmark = pd.Series([100,102,None,105,110],index=dates[:5])
+        rs, day = app.compute_relative_strength(st,benchmark,3)
+        self.assertAlmostEqual(rs,10)
+        self.assertEqual(day,"05.04.2026")
+        self.assertEqual(app.compute_relative_strength(st,benchmark,4),(None,None))

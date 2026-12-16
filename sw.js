@@ -1,5 +1,5 @@
 // Only cache the public shell. Never intercept API requests or PIN headers.
-const version = 'bist-shell-3.4-1';
+const version = 'bist-shell-3.4-2';
 const files = ['/', '/manifest.json', '/icon.svg', '/assets/ui.css', '/assets/fonts.css',
   ...['ibm-plex-sans','jetbrains-mono'].flatMap(font =>
     ['latin','latin-ext'].map(set => '/assets/'+font+'-'+set+'-wght-normal.woff2'))];

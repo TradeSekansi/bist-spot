@@ -540,17 +540,22 @@ def compute_relative_strength(
     """
     if xu100_closes is None or xu100_closes.empty or stock_closes.empty:
         return None, None
-    common = pd.concat([stock_closes.rename("s"), xu100_closes.rename("b")], axis=1, join="inner").dropna()
-    if len(common) < sessions + 1:
+    # Normalized dates are unique and sorted. Align once without allocating a DataFrame.
+    st = stock_closes.to_numpy(dtype=float)
+    bench = xu100_closes.to_numpy(dtype=float)
+    dates = stock_closes.index
+    if not dates.equals(xu100_closes.index):
+        positions = xu100_closes.index.get_indexer(dates)
+        matches = positions >= 0
+        dates, st, bench = dates[matches], st[matches], bench[positions[matches]]
+    valid = np.flatnonzero(np.isfinite(st) & np.isfinite(bench))
+    if len(valid) <= sessions:
         return None, None
-    end_row = common.iloc[-1]
-    start_row = common.iloc[-(sessions + 1)]
-    if start_row["s"] <= 0 or start_row["b"] <= 0:
+    a, b = valid[-sessions-1], valid[-1]
+    if st[a] <= 0 or bench[a] <= 0:
         return None, None
-    stock_ret = (float(end_row["s"]) / float(start_row["s"]) - 1.0) * 100.0
-    bench_ret = (float(end_row["b"]) / float(start_row["b"]) - 1.0) * 100.0
-    rs_val = stock_ret - bench_ret
-    end_dt = common.index[-1]
+    rs_val = (st[b] / st[a] - 1) * 100 - (bench[b] / bench[a] - 1) * 100
+    end_dt = dates[b]
     dt_str = end_dt.strftime("%d.%m.%Y") if hasattr(end_dt, "strftime") else str(end_dt)[:10]
     return safe_float(rs_val), dt_str
 
@@ -645,10 +650,11 @@ def analyze_symbol(
     session: Optional[Dict[str, Any]] = None,
     pending_day=None,
     index_pending=False,
+    normalized=False,
 ) -> Optional[Dict[str, Any]]:
     """Geçmiş ve canlı veriler için tek ortak tarama ve gösterge motoru."""
     sess = session or get_session_state()
-    norm_df = normalize_df(base_df)
+    norm_df = base_df if normalized else normalize_df(base_df)
     if len(norm_df) < 22:
         return None
 
@@ -925,14 +931,20 @@ def analyze_symbol(
     }
 
 
+_BENCHMARK = (None, None)
+
+
 def fetch_base_history():
     """Only consume data acquired for the current settlement phase."""
     _, (day, _, ready) = scan_phase(datetime.now(TR_TZ))
     _, frames, _, _ = universe.snapshot()
     current = {s: df for s, (key,df) in frames.items() if key == (day,ready)}
+    global _BENCHMARK
     index = current.pop("XU100", None)
+    if index is not _BENCHMARK[0]:
+        _BENCHMARK = (index, index["Close"] if index is not None else None)
     return ({m["symbol"]:current[m["symbol"]] for m in BIST_SYMBOLS if m["symbol"] in current},
-            index["Close"] if index is not None else None, [])
+            _BENCHMARK[1], [])
 
 
 _ANALYSIS = {}
@@ -954,7 +966,7 @@ def analyze_cached(meta, base_df, xu100, live, sess, pending, index_pending):
         return item
     item = analyze_symbol(meta=meta, base_df=base_df, xu100_closes=xu100,
                           live_quote=live, session=sess, pending_day=pending,
-                          index_pending=index_pending)
+                          index_pending=index_pending, normalized=True)
     if item:
         _ANALYSIS[symbol] = (base_df,xu100,key,item.copy())
     return item

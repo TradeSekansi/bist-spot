@@ -619,6 +619,7 @@
 
       const info = document.getElementById('loadInfo');
       let firstPaint = null, firstServer = null, generated = 0, offline = false, timer, denied = false;
+      let savedCount = 0;
       const db = new Promise((resolve) => {
         const open = indexedDB.open('bist-spot-34', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('snap');
@@ -729,8 +730,11 @@
           if (firstServer == null) firstServer = performance.now();
           if (data.warming) next = data.analyzed < 100 ? 5000 : 15000;
           if (force) { next = 2500; showToast('Tarama yenilemesi istendi'); }
-          if (!state.pin && data.cacheAllowed && !data.partial && !data.warming && data.generatedAt > generated)
+          if (!state.pin && data.cacheAllowed && !data.partial && data.generatedAt > generated &&
+              (!data.warming || data.analyzed >= savedCount)) {
+            savedCount = data.analyzed;
             storage('put', data);
+          }
           if (generated !== data.generatedAt || offline) displaySnapshot(data,false);
           else statusLine();
         } catch {
@@ -1605,7 +1609,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
       if (!state.pin) storage('get').then(data => {
         if (!denied && !generated && data?.stocks?.length && data.generatedAt && data.cacheAllowed)
-          displaySnapshot(data,true);
+          { savedCount = data.analyzed; displaySnapshot(data,true); }
       });
       setInterval(statusLine,5000);
       window.addEventListener('online', () => loadScanData(0,true));
