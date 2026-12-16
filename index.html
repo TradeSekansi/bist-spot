@@ -216,6 +216,12 @@
         <button type="button" data-filter="RSPLUS" class="filter-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Endeks Lideri</button>
 
       </div>
+      <div id="indicatorBackBar" class="hidden px-3.5 pb-2 flex items-center justify-between gap-2">
+        <button id="indicatorBackBtn" type="button" class="btn-steel px-2.5 py-1 text-[11px] font-semibold text-[#ebd089] flex items-center gap-1 cursor-pointer shrink-0">
+          <span>←</span><span>İndikatörler</span>
+        </button>
+        <span id="indicatorSubBadge" class="text-[10.5px] text-[#8f97a8] truncate"></span>
+      </div>
       <div id="pbFilterToolbar" class="hidden px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         <button type="button" data-pb-filter="T0" class="pb-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">T0 · Ana Tarama</button>
         <button type="button" data-pb-filter="ALL" class="pb-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Tümü</button>
@@ -233,6 +239,21 @@
         <button type="button" data-pb-filter="E06" class="pb-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">E06 · ≥3 Pivot</button>
         <button type="button" data-pb-filter="E07" class="pb-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">E07 · Dar Kutu ≤%1</button>
         <button type="button" data-pb-filter="E10" class="pb-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">E10 · Stop Kârda</button>
+      </div>
+      <div id="tcFilterToolbar" class="hidden px-3.5 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-tc-filter="SIGNAL" class="tc-chip chip-sharp chip-active px-2.5 py-1 text-[11px] font-semibold shrink-0 cursor-pointer">Tüm Sinyaller</button>
+        <button type="button" data-tc-filter="ALL" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Tümü</button>
+        <button type="button" data-tc-filter="RES_BREAK" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Direnç Kırıldı</button>
+        <button type="button" data-tc-filter="SUP_TOUCH" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Desteğe Temas</button>
+        <button type="button" data-tc-filter="RES_TOUCH" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Dirence Temas</button>
+        <button type="button" data-tc-filter="NEAR_RES" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Dirence Yakın</button>
+        <button type="button" data-tc-filter="NEAR_SUP" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Desteğe Yakın</button>
+        <button type="button" data-tc-filter="UP_CH" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Yükselen Kanal</button>
+        <button type="button" data-tc-filter="DOWN_CH" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Düşen Kanal</button>
+        <button type="button" data-tc-filter="FLAT_CH" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Yatay Kanal</button>
+        <button type="button" data-tc-filter="CH_OUT" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Kanal Dışı</button>
+        <button type="button" data-tc-filter="STRONG" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Güçlü Çizgi</button>
+        <button type="button" data-tc-filter="SUP_BREAK" class="tc-chip chip-sharp px-2.5 py-1 text-[11px] font-medium shrink-0 cursor-pointer">Destek Kırıldı</button>
       </div>
     </header>
 
@@ -294,6 +315,18 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- INDIKATORLER HUB VIEW -->
+      <section id="viewIndicatorsHub" class="hidden flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-3.5 space-y-3 fade-in">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <p class="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#ebd089]">Tarama İndikatörleri</p>
+            <p class="text-[11px] text-[#7e8798] mt-0.5">Bir indikatör seçerek tüm BIST hisselerini o stratejiye göre tara.</p>
+          </div>
+          <span id="indicatorsCountBadge" class="font-mono-num text-[10px] font-semibold px-2 py-0.5 rounded-[2px] bg-[#d6b25e]/12 text-[#ebd089] border border-[#d6b25e]/35 shrink-0">2 Aktif</span>
+        </div>
+        <div id="indicatorsHubList" class="space-y-2.5"></div>
       </section>
 
       <!-- NABIZ VIEW -->
@@ -374,10 +407,10 @@
         <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
         <span class="text-[10.5px] font-semibold tracking-[0.02em]">BIST</span>
       </button>
-      <button type="button" data-tab="pivotbo" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
+      <button type="button" data-tab="indikatorler" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
         <span class="nav-indicator hidden absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
-        <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><rect x="3" y="4" width="18" height="6"/><rect x="3" y="14" width="18" height="6"/></svg>
-        <span class="text-[10.5px] font-medium tracking-[0.02em]">PivotBO</span>
+        <svg class="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>
+        <span class="text-[10.5px] font-medium tracking-[0.02em]">İndikatörler</span>
       </button>
       <button type="button" data-tab="takip" class="nav-btn flex flex-col items-center gap-1 py-1 text-[#707889] relative cursor-pointer">
         <span class="nav-indicator hidden absolute -top-1.5 w-9 h-[2px] bg-[#d6b25e]"></span>
@@ -473,20 +506,29 @@
 
         <div id="detailPbBox" class="mt-3 pt-2.5 border-t border-white/[0.08]">
           <div class="flex items-center justify-between gap-2 mb-1.5">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#ebd089]">PivotBreakout v6.7 (Sadece AL)</p>
+            <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#ebd089]">Pivot Kırılımı (Sadece AL)</p>
             <span id="detailPbBadge" class="px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-white/[0.04] text-[#98a0b0] border-white/[0.1]">—</span>
           </div>
           <div id="detailPbGrid" class="grid grid-cols-2 gap-1.5 text-[11px] font-mono-num"></div>
           <div id="detailPbTags" class="mt-1.5 flex items-center gap-1 flex-wrap"></div>
         </div>
 
+        <div id="detailTcBox" class="mt-3 pt-2.5 border-t border-white/[0.08]">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#ebd089]">Trend Çizgisi ve Kanal</p>
+            <span id="detailTcBadge" class="px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border bg-white/[0.04] text-[#98a0b0] border-white/[0.1]">—</span>
+          </div>
+          <div id="detailTcGrid" class="grid grid-cols-2 gap-1.5 text-[11px] font-mono-num"></div>
+        </div>
+
         <div class="mt-3 pt-2.5 border-t border-white/[0.08]">
           <p class="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#7e8798] mb-2">Grafik Çizgileri</p>
-          <div class="grid gap-1.5" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
-            <button id="toggleTrendBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">Trend</button>
-            <button id="toggleEmaBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">EMA50</button>
-            <button id="toggleLevelsBtn" type="button" class="btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer">Seviyeler</button>
-            <button id="togglePbBtn" type="button" class="btn-steel py-2 text-[11px] font-medium text-[#7e8798] cursor-pointer">PivotBO</button>
+          <div class="grid gap-1.5" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+            <button id="toggleTrendBtn" type="button" class="btn-steel-gold py-2 text-[10.5px] font-semibold cursor-pointer">Trend</button>
+            <button id="toggleEmaBtn" type="button" class="btn-steel-gold py-2 text-[10.5px] font-semibold cursor-pointer">EMA50</button>
+            <button id="toggleLevelsBtn" type="button" class="btn-steel-gold py-2 text-[10.5px] font-semibold cursor-pointer">Seviye</button>
+            <button id="togglePbBtn" type="button" class="btn-steel py-2 text-[10.5px] font-medium text-[#7e8798] cursor-pointer">Pivot Kır.</button>
+            <button id="toggleTcBtn" type="button" class="btn-steel py-2 text-[10.5px] font-medium text-[#7e8798] cursor-pointer">Trend/Knl</button>
           </div>
         </div>
 
@@ -527,11 +569,13 @@
         sourceNote: 'Veri bekleniyor',
         sessionMode: 'CLOSED',
         activeTab: 'bist',
+        activeIndicator: null,
         ekstralarSubTab: 'kap',
         selectedSymbol: lastSymbol,
         favorites: new Set(savedFavs),
         filterMode: 'ALL',
         pbFilterMode: 'T0',
+        tcFilterMode: 'SIGNAL',
         searchQuery: '',
         rangeMode: '1G',
         zoomCount: 48,
@@ -539,6 +583,7 @@
         showEma: true,
         showLevels: true,
         showPb: false,
+        showTc: false,
         chartHeightPct: savedPct,
         pin: savedPin,
         scanInFlight: false,
@@ -564,7 +609,14 @@
         searchInput: document.getElementById('searchInput'),
         clearSearchBtn: document.getElementById('clearSearchBtn'),
         filterToolbar: document.getElementById('filterToolbar'),
+        indicatorBackBar: document.getElementById('indicatorBackBar'),
+        indicatorBackBtn: document.getElementById('indicatorBackBtn'),
+        indicatorSubBadge: document.getElementById('indicatorSubBadge'),
         pbFilterToolbar: document.getElementById('pbFilterToolbar'),
+        tcFilterToolbar: document.getElementById('tcFilterToolbar'),
+        viewIndicatorsHub: document.getElementById('viewIndicatorsHub'),
+        indicatorsCountBadge: document.getElementById('indicatorsCountBadge'),
+        indicatorsHubList: document.getElementById('indicatorsHubList'),
         mainWorkspace: document.getElementById('mainWorkspace'),
         listColumnLeft: document.getElementById('listColumnLeft'),
         viewScanner: document.getElementById('viewScanner'),
@@ -588,6 +640,10 @@
         detailPbBadge: document.getElementById('detailPbBadge'),
         detailPbGrid: document.getElementById('detailPbGrid'),
         detailPbTags: document.getElementById('detailPbTags'),
+        toggleTcBtn: document.getElementById('toggleTcBtn'),
+        detailTcBox: document.getElementById('detailTcBox'),
+        detailTcBadge: document.getElementById('detailTcBadge'),
+        detailTcGrid: document.getElementById('detailTcGrid'),
         zoomOutBtn: document.getElementById('zoomOutBtn'),
         zoomInBtn: document.getElementById('zoomInBtn'),
         viewNabiz: document.getElementById('viewNabiz'),
@@ -804,6 +860,12 @@
         if (badgeType === 'PB_AKTIF') return 'bg-sky-500/14 text-sky-300 border-sky-500/45';
         if (badgeType === 'PB_ADAY') return 'bg-[#d6b25e]/14 text-[#ebd089] border-[#d6b25e]/45';
         if (badgeType === 'PB_CIK') return 'bg-rose-500/14 text-rose-300 border-rose-500/45';
+        if (badgeType === 'TC_KIR_YUKARI') return 'bg-emerald-500/18 text-emerald-300 border-emerald-500/50';
+        if (badgeType === 'TC_OLASI_KIR') return 'bg-sky-500/14 text-sky-300 border-sky-500/45';
+        if (badgeType === 'TC_TEMAS_DES') return 'bg-emerald-500/12 text-emerald-300 border-emerald-500/40';
+        if (badgeType === 'TC_TEMAS_DIR') return 'bg-[#d6b25e]/14 text-[#ebd089] border-[#d6b25e]/45';
+        if (badgeType === 'TC_KANAL') return 'bg-sky-500/12 text-sky-300 border-sky-500/35';
+        if (badgeType === 'TC_KIR_ASAGI') return 'bg-rose-500/14 text-rose-300 border-rose-500/45';
         return 'bg-white/[0.04] text-[#98a0b0] border-white/[0.1]';
       }
 
@@ -839,10 +901,136 @@
         return [p, sec, st.symbol];
       }
 
+      function tcMatch(st, f) {
+        const tc = st.tc;
+        if (!tc || !tc.scans) return f === 'ALL';
+        const s = tc.scans;
+        if (f === 'ALL') return true;
+        if (f === 'SIGNAL') return !!s.anySignal;
+        if (f === 'RES_BREAK') return !!s.resBreak;
+        if (f === 'SUP_BREAK') return !!s.supBreak;
+        if (f === 'SUP_TOUCH') return !!s.supTouch;
+        if (f === 'RES_TOUCH') return !!s.resTouch;
+        if (f === 'NEAR_RES') return !!s.nearRes;
+        if (f === 'NEAR_SUP') return !!s.nearSup;
+        if (f === 'UP_CH') return !!s.upChannel;
+        if (f === 'DOWN_CH') return !!s.downChannel;
+        if (f === 'FLAT_CH') return !!s.flatChannel;
+        if (f === 'CH_OUT') return !!s.chBreakout;
+        if (f === 'STRONG') return !!s.strongLine;
+        return true;
+      }
+
+      function tcSortPriority(st) {
+        const tc = st.tc;
+        if (!tc) return [9, 999, st.symbol];
+        const ord = { TC_OLASI_KIR: 0, TC_KIR_YUKARI: 1, TC_TEMAS_DES: 2, TC_TEMAS_DIR: 3, TC_KANAL: 4, TC_KIR_ASAGI: 5, TC_BEKLE: 6 };
+        const p = ord[tc.badgeType] ?? 7;
+        const bestScore = Math.max(tc.res && !tc.res.broken ? tc.res.score : -99, tc.sup && !tc.sup.broken ? tc.sup.score : -99);
+        return [p, -bestScore, st.symbol];
+      }
+
+      // Modüler indikatör kataloğu — yeni indikatörler buraya tek bir kayıt olarak eklenir
+      const INDICATORS = [
+        {
+          id: 'pivotbo',
+          name: 'Pivot Kırılımı',
+          shortLabel: 'Yatay Direnç & Hacim Kırılımı',
+          version: 'v6.7',
+          desc: 'Yatay pivot direnç kümelerini, hacim onaylı kırılımları ve R-bazlı iz süren stop seviyelerini tarar.',
+          stats: (stocks) => {
+            let t0 = 0, t2 = 0, t1 = 0, active = 0;
+            for (const s of stocks) {
+              const sc = s.pb?.scans;
+              if (!sc) continue;
+              if (sc.t0) t0++;
+              if (sc.t2) t2++;
+              if (sc.t1) t1++;
+              if (sc.activeLong) active++;
+            }
+            return [
+              { label: 'Ana Tarama', val: t0, tone: 'gold' },
+              { label: 'Yeni AL', val: t2, tone: 'emerald' },
+              { label: 'Yakın Aday', val: t1, tone: 'sky' },
+              { label: 'Aktif AL', val: active, tone: 'slate' },
+            ];
+          },
+        },
+        {
+          id: 'trendch',
+          name: 'Trend Çizgisi ve Kanal',
+          shortLabel: 'Otomatik Trend, Kanal & Kırılım',
+          version: 'v1.1',
+          desc: 'Onaylı salınım noktalarından otomatik destek/direnç çizgileri, paralel kanallar, temas ve kırılımları yakalar.',
+          stats: (stocks) => {
+            let rBrk = 0, sTch = 0, upCh = 0, str = 0;
+            for (const s of stocks) {
+              const sc = s.tc?.scans;
+              if (!sc) continue;
+              if (sc.resBreak) rBrk++;
+              if (sc.supTouch) sTch++;
+              if (sc.upChannel) upCh++;
+              if (sc.strongLine) str++;
+            }
+            return [
+              { label: 'Direnç Kır.', val: rBrk, tone: 'emerald' },
+              { label: 'Destek Temas', val: sTch, tone: 'gold' },
+              { label: 'Yüks. Kanal', val: upCh, tone: 'sky' },
+              { label: 'Güçlü Çizgi', val: str, tone: 'slate' },
+            ];
+          },
+        },
+      ];
+
+      function activeIndObj() {
+        if (state.activeTab !== 'indikatorler' || !state.activeIndicator) return null;
+        return INDICATORS.find((i) => i.id === state.activeIndicator) || null;
+      }
+
+      function renderIndicatorsHub() {
+        if (!els.indicatorsHubList) return;
+        els.indicatorsCountBadge.textContent = `${INDICATORS.length} Aktif`;
+        const toneCls = {
+          gold: 'bg-[#d6b25e]/12 text-[#ebd089] border-[#d6b25e]/35',
+          emerald: 'bg-emerald-500/12 text-emerald-300 border-emerald-500/35',
+          sky: 'bg-sky-500/12 text-sky-300 border-sky-500/35',
+          slate: 'bg-white/[0.04] text-[#b4bccb] border-white/[0.1]',
+        };
+        els.indicatorsHubList.innerHTML = INDICATORS.map((ind) => {
+          const metrics = ind.stats(state.stocks);
+          return `
+            <button type="button" data-open-indicator="${ind.id}" class="ind-card w-full text-left panel-sharp p-3.5 hover:border-[#d6b25e]/55 transition-colors cursor-pointer block relative overflow-hidden">
+              <span class="absolute left-0 top-0 bottom-0 w-[3px] bg-[#d6b25e]"></span>
+              <div class="pl-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-[14px] font-bold text-[#f4f6fa] tracking-tight">${ind.name}</h3>
+                      <span class="font-mono-num text-[9.5px] font-semibold px-1.5 py-[1px] rounded-[2px] bg-white/[0.06] text-[#98a0b0] border border-white/[0.1]">${ind.version}</span>
+                    </div>
+                    <p class="text-[11px] text-[#8f97a8] mt-1 leading-snug">${ind.desc}</p>
+                  </div>
+                  <span class="btn-steel-gold px-2.5 py-1 text-[10.5px] font-semibold shrink-0 mt-0.5">Aç →</span>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 mt-3">
+                  ${metrics.map((m) => `
+                    <div class="px-2 py-1.5 rounded-[2px] border ${toneCls[m.tone] || toneCls.slate}">
+                      <p class="text-[9px] opacity-80 truncate">${m.label}</p>
+                      <p class="font-mono-num text-[13px] font-bold leading-tight mt-0.5">${m.val}</p>
+                    </div>`).join('')}
+                </div>
+              </div>
+            </button>`;
+        }).join('');
+      }
+
       function getFilteredStocks() {
+        const ind = activeIndObj();
         const filtered = state.stocks.filter((st) => {
-          if (state.activeTab === 'pivotbo') {
+          if (ind && ind.id === 'pivotbo') {
             if (!pbMatch(st, state.pbFilterMode)) return false;
+          } else if (ind && ind.id === 'trendch') {
+            if (!tcMatch(st, state.tcFilterMode)) return false;
           } else {
             if (state.activeTab === 'takip' && !state.favorites.has(st.symbol)) return false;
             if (state.filterMode === 'KIRILIM' && st.badgeType !== 'KIRILIM' && st.badgeType !== 'GECICI_KIRILIM') return false;
@@ -861,9 +1049,16 @@
           }
           return true;
         });
-        if (state.activeTab === 'pivotbo') {
+        if (ind && ind.id === 'pivotbo') {
           filtered.sort((a, b) => {
             const pa = pbSortPriority(a), pb = pbSortPriority(b);
+            if (pa[0] !== pb[0]) return pa[0] - pb[0];
+            if (pa[1] !== pb[1]) return pa[1] - pb[1];
+            return pa[2].localeCompare(pb[2]);
+          });
+        } else if (ind && ind.id === 'trendch') {
+          filtered.sort((a, b) => {
+            const pa = tcSortPriority(a), pb = tcSortPriority(b);
             if (pa[0] !== pb[0]) return pa[0] - pb[0];
             if (pa[1] !== pb[1]) return pa[1] - pb[1];
             return pa[2].localeCompare(pb[2]);
@@ -874,9 +1069,10 @@
 
       function renderStockList() {
         const list = getFilteredStocks();
+        const ind = activeIndObj();
         els.takipBadge.textContent = String(state.favorites.size);
-        els.listColumnLeft.textContent = state.activeTab === 'pivotbo'
-          ? `PivotBO v6.7 (${list.length})`
+        els.listColumnLeft.textContent = ind
+          ? `${ind.name} (${list.length})`
           : state.activeTab === 'takip'
             ? `Takip (${list.length})`
             : state.filterMode === 'ALL' && !state.searchQuery
@@ -892,14 +1088,18 @@
           const isSel = st.symbol === state.selectedSymbol;
           const isFav = state.favorites.has(st.symbol);
           const isPos = st.changePct >= 0;
-          const isPbTab = state.activeTab === 'pivotbo';
+          const isPbTab = ind && ind.id === 'pivotbo';
+          const isTcTab = ind && ind.id === 'trendch';
           const pb = st.pb;
-          const bType = isPbTab && pb ? pb.badgeType : st.badgeType;
-          const bText = isPbTab && pb ? pb.badgeText : st.badgeText;
+          const tc = st.tc;
+          const bType = isPbTab && pb ? pb.badgeType : isTcTab && tc ? tc.badgeType : st.badgeType;
+          const bText = isPbTab && pb ? pb.badgeText : isTcTab && tc ? tc.badgeText : st.badgeText;
           const bStyle = badgeStyle(bType);
           const extraTag = isPbTab && pb
             ? (pb.stopInProfit ? '<span class="px-1 py-[1px] rounded-[2px] text-[9px] font-mono-num font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 shrink-0">KÂR</span>' : '')
-            : (st.rsiHighWarning ? '<span class="px-1 py-[1px] rounded-[2px] text-[9px] font-mono-num font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">RSI+</span>' : '');
+            : isTcTab && tc
+              ? (tc.channel ? `<span class="px-1 py-[1px] rounded-[2px] text-[9px] font-mono-num font-semibold bg-sky-500/12 text-sky-300 border border-sky-500/35 shrink-0">KNL</span>` : '')
+              : (st.rsiHighWarning ? '<span class="px-1 py-[1px] rounded-[2px] text-[9px] font-mono-num font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">RSI+</span>' : '');
           return `
             <div data-symbol="${st.symbol}" class="stock-row px-3.5 min-h-[46px] py-2 flex items-center justify-between gap-2 cursor-pointer transition-colors ${isSel ? 'row-selected' : 'hover:bg-white/[0.025]'}">
               <div class="flex items-center gap-1.5 min-w-0">
@@ -919,13 +1119,15 @@
       function updateLayerButtons() {
         function setS(btn, active) {
           btn.className = active
-            ? 'btn-steel-gold py-2 text-[11px] font-semibold cursor-pointer'
-            : 'btn-steel py-2 text-[11px] font-medium text-[#7e8798] cursor-pointer';
+            ? 'btn-steel-gold py-2 text-[10.5px] font-semibold cursor-pointer'
+            : 'btn-steel py-2 text-[10.5px] font-medium text-[#7e8798] cursor-pointer';
         }
+        const ind = activeIndObj();
         setS(els.toggleTrendBtn, state.showTrend);
         setS(els.toggleEmaBtn, state.showEma);
         setS(els.toggleLevelsBtn, state.showLevels);
-        setS(els.togglePbBtn, state.showPb || state.activeTab === 'pivotbo');
+        setS(els.togglePbBtn, state.showPb || (ind && ind.id === 'pivotbo'));
+        setS(els.toggleTcBtn, state.showTc || (ind && ind.id === 'trendch'));
       }
 
       function renderChart() {
@@ -964,6 +1166,7 @@
                 if (!data.candles?.length) throw new Error();
                 stock.candles = data.candles;
                 if (data.pbChart) stock.pbChart = data.pbChart;
+                if (data.tcChart) stock.tcChart = data.tcChart;
                 if (stock.symbol === state.selectedSymbol && state.stocks.includes(stock)) renderChart();
               }).catch(() => {
                 if (stock.symbol === state.selectedSymbol && state.stocks.includes(stock))
@@ -1014,8 +1217,10 @@
           if (c.high > maxP) maxP = c.high;
           if (c.volume > maxV) maxV = c.volume;
         }
-        const pbActive = (state.showPb || state.activeTab === 'pivotbo') && stock.pbChart;
-        if (state.showLevels && !pbActive) {
+        const curInd = activeIndObj();
+        const pbActive = (state.showPb || (curInd && curInd.id === 'pivotbo')) && stock.pbChart;
+        const tcActive = (state.showTc || (curInd && curInd.id === 'trendch')) && stock.tcChart;
+        if (state.showLevels && !pbActive && !tcActive) {
           if (stock.stop !== null) minP = Math.min(minP, stock.stop * 0.985);
           if (stock.resistance !== null) maxP = Math.max(maxP, stock.resistance * 1.015);
         }
@@ -1089,7 +1294,96 @@
           }
           ctx.textAlign = 'left';
         }
-        if (state.showLevels && !pbActive) {
+        if (tcActive) {
+          const totalLen = stock.candles.length;
+          const offset = totalLen - candles.length;
+          const xAt = (barIdx) => padLeft + (barIdx - offset) * stepX + stepX / 2;
+          const yLineVal = (ln, b) => ln.p1 + ((ln.p2 - ln.p1) / Math.max(1, ln.b2 - ln.b1)) * (b - ln.b1);
+          const drawTcLine = (ln, isHist) => {
+            if (!ln) return;
+            const col = ln.broken || isHist ? '#9598a1' : (ln.side === 1 ? '#ef4444' : '#10b981');
+            const endB = isHist ? ln.breakBar : Math.min(totalLen - 1, ln.endBar);
+            const visStart = Math.max(offset, ln.b1);
+            if (endB < offset) return;
+            // Channel parallel & translucent fill
+            if (!isHist && ln.chShown && ln.chOff !== null && !ln.broken) {
+              const chCol = ln.chDir === 1 ? '#10b981' : ln.chDir === -1 ? '#ef4444' : '#94a3b8';
+              const chRgb = ln.chDir === 1 ? '16, 185, 129' : ln.chDir === -1 ? '239, 68, 68' : '148, 163, 184';
+              const uVis = Math.max(offset, ln.usableBar);
+              if (endB >= uVis) {
+                ctx.save();
+                ctx.fillStyle = `rgba(${chRgb}, 0.11)`;
+                ctx.beginPath();
+                ctx.moveTo(xAt(uVis), yOf(yLineVal(ln, uVis)));
+                ctx.lineTo(xAt(endB), yOf(yLineVal(ln, endB)));
+                ctx.lineTo(xAt(endB), yOf(yLineVal(ln, endB) + ln.chOff));
+                ctx.lineTo(xAt(uVis), yOf(yLineVal(ln, uVis) + ln.chOff));
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = chCol;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(xAt(uVis), yOf(yLineVal(ln, uVis) + ln.chOff));
+                ctx.lineTo(xAt(endB), yOf(yLineVal(ln, endB) + ln.chOff));
+                ctx.stroke();
+                if (ln.usableBar > visStart) {
+                  ctx.setLineDash([3, 3]);
+                  ctx.strokeStyle = `rgba(${chRgb}, 0.45)`;
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(xAt(visStart), yOf(yLineVal(ln, visStart) + ln.chOff));
+                  ctx.lineTo(xAt(ln.usableBar), yOf(yLineVal(ln, ln.usableBar) + ln.chOff));
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }
+            // Hindsight dotted part
+            if (!isHist && !ln.broken && ln.usableBar > visStart) {
+              ctx.save();
+              ctx.setLineDash([3, 3]);
+              ctx.strokeStyle = ln.side === 1 ? 'rgba(239, 68, 68, 0.48)' : 'rgba(16, 185, 129, 0.48)';
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(xAt(visStart), yOf(yLineVal(ln, visStart)));
+              ctx.lineTo(xAt(ln.usableBar), yOf(yLineVal(ln, ln.usableBar)));
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Usable solid (or broken dashed) part
+            const uStart = Math.max(offset, ln.usableBar);
+            if (endB >= uStart) {
+              ctx.save();
+              if (ln.broken || isHist) ctx.setLineDash(isHist && ln.replaced ? [2, 3] : [5, 3]);
+              ctx.strokeStyle = col;
+              ctx.lineWidth = isHist ? 1 : (ln.broken ? 1.3 : 2.1);
+              ctx.beginPath();
+              ctx.moveTo(xAt(uStart), yOf(yLineVal(ln, uStart)));
+              ctx.lineTo(xAt(endB), yOf(yLineVal(ln, endB)));
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Diamond seal at usableBar
+            if (!isHist && ln.usableBar >= offset && ln.usableBar < totalLen) {
+              const sx = xAt(ln.usableBar);
+              const sy = yOf(yLineVal(ln, ln.usableBar));
+              ctx.save();
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 4);
+              ctx.lineTo(sx + 4, sy);
+              ctx.lineTo(sx, sy + 4);
+              ctx.lineTo(sx - 4, sy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          };
+          for (const hl of (stock.tcChart.history || [])) drawTcLine(hl, true);
+          drawTcLine(stock.tcChart.res, false);
+          drawTcLine(stock.tcChart.sup, false);
+        }
+        if (state.showLevels && !pbActive && !tcActive) {
           if (stock.resistance !== null) {
             const yRes = yOf(stock.resistance);
             ctx.fillStyle = 'rgba(244, 63, 94, 0.12)';
@@ -1146,7 +1440,7 @@
           ctx.stroke();
         }
 
-        if (state.showTrend && candles.length >= 12) {
+        if (state.showTrend && !tcActive && candles.length >= 12) {
           const p1Idx = Math.floor(candles.length * 0.25);
           const p2Idx = candles.length - 2;
           let low1 = candles[p1Idx].low, idx1 = p1Idx;
@@ -1185,6 +1479,10 @@
           if (stock.pb && stock.pb.stop !== null) {
             drawTag(stock.pb.stop, stock.pb.stopInProfit ? '#065f46' : '#7f1d2d', stock.pb.stopInProfit ? '#d1fae5' : '#ffe4e6');
           }
+        } else if (tcActive && stock.tc) {
+          if (stock.tc.res && !stock.tc.res.broken) drawTag(stock.tc.res.level, '#7f1d2d', '#ffe4e6');
+          if (stock.tc.sup && !stock.tc.sup.broken) drawTag(stock.tc.sup.level, '#065f46', '#d1fae5');
+          if (stock.tc.channel) drawTag(stock.tc.channel.parallelLevel, '#1e3a5f', '#bae6fd');
         } else if (state.showLevels) {
           drawTag(stock.resistance, '#59441d', '#fef3c7');
           drawTag(stock.stop, '#7f1d2d', '#ffe4e6');
@@ -1288,18 +1586,27 @@
       }
 
       function updateViews() {
-        const isPb = state.activeTab === 'pivotbo';
-        const isScanner = state.activeTab === 'bist' || state.activeTab === 'takip' || isPb;
+        const ind = activeIndObj();
+        const isHub = state.activeTab === 'indikatorler' && !ind;
+        const isPb = Boolean(ind && ind.id === 'pivotbo');
+        const isTc = Boolean(ind && ind.id === 'trendch');
+        const isScanner = state.activeTab === 'bist' || state.activeTab === 'takip' || Boolean(ind);
+
         els.viewScanner.classList.toggle('hidden', !isScanner);
+        els.viewIndicatorsHub.classList.toggle('hidden', !isHub);
         els.viewNabiz.classList.toggle('hidden', state.activeTab !== 'nabiz');
         els.viewEkstralar.classList.toggle('hidden', state.activeTab !== 'ekstralar');
-        els.filterToolbar.classList.toggle('hidden', !isScanner || isPb);
+        els.indicatorBackBar.classList.toggle('hidden', !ind);
+        if (ind) els.indicatorSubBadge.textContent = ind.shortLabel;
+        els.filterToolbar.classList.toggle('hidden', !isScanner || Boolean(ind));
         els.pbFilterToolbar.classList.toggle('hidden', !isPb);
+        els.tcFilterToolbar.classList.toggle('hidden', !isTc);
         els.searchToggleBtn.classList.toggle('hidden', !isScanner);
         if (!isScanner) els.searchBarWrap.classList.add('hidden');
 
         els.headerTitle.textContent = state.activeTab === 'bist' ? 'BIST Spot'
-          : isPb ? 'PivotBreakout v6.7'
+          : isHub ? 'İndikatörler'
+          : ind ? ind.name
           : state.activeTab === 'takip' ? 'Takip Listem'
           : state.activeTab === 'nabiz' ? 'Piyasa Nabzı' : 'Ekstralar';
         els.headerStatusText.textContent = `${state.updatedAt} · ${state.sourceNote}`;
@@ -1322,7 +1629,8 @@
           : 'py-2 text-xs font-medium text-[#7e8798] cursor-pointer';
 
         statusLine();
-        if (isScanner) { renderStockList(); requestAnimationFrame(renderChart); }
+        if (isHub) renderIndicatorsHub();
+        else if (isScanner) { renderStockList(); requestAnimationFrame(renderChart); }
         else if (state.activeTab === 'nabiz') renderNabiz();
         else renderAiChat();
       }
@@ -1584,6 +1892,38 @@
           els.detailPbGrid.innerHTML = '';
           els.detailPbTags.innerHTML = '';
         }
+        const tc = st.tc;
+        if (tc) {
+          els.detailTcBadge.textContent = tc.badgeText;
+          els.detailTcBadge.className = `px-1.5 py-0.5 rounded-[2px] text-[10px] font-semibold border ${badgeStyle(tc.badgeType)}`;
+          const resTxt = tc.res
+            ? (tc.res.broken ? `Kırıldı (${tc.res.breakAgo ?? 0}g önce)` : `₺${fmt(tc.res.level)} (${tc.res.distPct >= 0 ? '+' : ''}${fmt(tc.res.distPct, 1)}% · P${tc.res.score})`)
+            : 'Uygun çizgi yok';
+          const supTxt = tc.sup
+            ? (tc.sup.broken ? `Kırıldı (${tc.sup.breakAgo ?? 0}g önce)` : `₺${fmt(tc.sup.level)} (${tc.sup.distPct >= 0 ? '+' : ''}${fmt(tc.sup.distPct, 1)}% · P${tc.sup.score})`)
+            : 'Uygun çizgi yok';
+          const chTxt = tc.channel
+            ? `${tc.channel.word} · ₺${fmt(tc.channel.parallelLevel)} (%${fmt(tc.channel.widthPct, 1)})`
+            : 'Aktif kanal yok';
+          const evTxt = tc.lastEventAgo !== null && tc.lastEventAgo !== undefined
+            ? `${tc.lastEvent} (${tc.lastEventAgo === 0 ? 'bu mum' : tc.lastEventAgo + 'g önce'})`
+            : tc.lastEvent;
+          const tcCards = [
+            ['Konum', tc.stateText || '—'],
+            ['Son Olay', evTxt || '—'],
+            ['Direnç', resTxt],
+            ['Destek', supTxt],
+            ['Kanal', chTxt],
+          ];
+          els.detailTcGrid.innerHTML = tcCards.map(([k, v], idx) => `
+            <div class="panel-sharp p-2 ${idx === 4 ? 'col-span-2' : ''}">
+              <p class="font-sans text-[10px] text-[#7e8798]">${k}</p>
+              <p class="font-semibold text-[#d5dbe6] mt-0.5 truncate">${v}</p>
+            </div>`).join('');
+        } else {
+          els.detailTcBadge.textContent = 'Veri yetersiz';
+          els.detailTcGrid.innerHTML = '';
+        }
         els.detailResPoc.textContent = `₺${fmt(st.resistance)} / ₺${fmt(st.poc)}`;
         els.detailEmaPair.textContent = `₺${fmt(st.ema20)} / ₺${fmt(st.ema50)}`;
         els.detailRsiPower.textContent = `${fmt(st.rsi, 1)} / ${st.closePower !== null ? '%' + fmt(st.closePower, 0) : '—'}`;
@@ -1608,7 +1948,25 @@
         loadScanData(0);
       });
 
-      document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => { state.activeTab = btn.dataset.tab; updateViews(); }));
+      document.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => {
+        if (btn.dataset.tab === 'indikatorler') {
+          if (state.activeTab === 'indikatorler') state.activeIndicator = null;
+        }
+        state.activeTab = btn.dataset.tab;
+        updateViews();
+      }));
+      els.indicatorBackBtn.addEventListener('click', () => {
+        state.activeIndicator = null;
+        state.searchQuery = '';
+        els.searchInput.value = '';
+        updateViews();
+      });
+      els.indicatorsHubList.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-open-indicator]');
+        if (!card) return;
+        state.activeIndicator = card.dataset.openIndicator;
+        updateViews();
+      });
       els.scanBtn.addEventListener('click', () => loadScanData(1));
       document.querySelectorAll('.filter-chip').forEach((chip) => chip.addEventListener('click', () => {
         state.filterMode = chip.dataset.filter;
@@ -1653,6 +2011,13 @@
       document.querySelectorAll('.pb-chip').forEach((chip) => chip.addEventListener('click', () => {
         state.pbFilterMode = chip.dataset.pbFilter;
         document.querySelectorAll('.pb-chip').forEach((c) => { c.classList.remove('chip-active'); });
+        chip.classList.add('chip-active');
+        renderStockList();
+      }));
+      els.toggleTcBtn.addEventListener('click', () => { state.showTc = !state.showTc; renderChart(); });
+      document.querySelectorAll('.tc-chip').forEach((chip) => chip.addEventListener('click', () => {
+        state.tcFilterMode = chip.dataset.tcFilter;
+        document.querySelectorAll('.tc-chip').forEach((c) => { c.classList.remove('chip-active'); });
         chip.classList.add('chip-active');
         renderStockList();
       }));
@@ -1812,7 +2177,7 @@
         askAiBackend(q, state.selectedSymbol);
       });
 
-      window.addEventListener('resize', () => { if (state.activeTab === 'bist' || state.activeTab === 'takip') renderChart(); });
+      window.addEventListener('resize', () => { if (state.activeTab === 'bist' || state.activeTab === 'takip' || activeIndObj()) renderChart(); });
 
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
       if (!state.pin) storage('get').then(data => {
